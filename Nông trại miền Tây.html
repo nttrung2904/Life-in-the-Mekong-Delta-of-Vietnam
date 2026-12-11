@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nông trại miền Tây</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="farm.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>Nông trại miền Tây</h1><div class="top-actions"><button class="b" id="snd" title="Bật/tắt âm thanh (M)">🔊</button><button class="b" id="ckBtn" title="Điểm danh hằng ngày">📅</button><button class="b" id="fullscreenBtn" type="button" aria-label="Toàn màn hình" aria-pressed="false" title="Toàn màn hình (H)">⛶</button><button class="b" id="fullscreenTools" type="button" aria-expanded="false" aria-controls="farmTools">Công cụ</button><button class="b" id="pauseBtn" title="Tạm dừng (Esc)">⏸</button><div class="money" id="money"></div></div></div>
+  <div class="calendar" id="calendar"></div>
+  <div class="farm-alerts">
+    <div class="farm-alert" id="farmLevel"></div>
+    <div class="farm-alert" id="livestockHud" role="status" hidden></div>
+    <div class="farm-alert" id="farmhandHud" role="status" hidden></div>
+    <div class="farm-alert" id="planterHud" role="status" hidden></div>
+    <div id="renewalNotice" hidden><button class="b farm-alert" id="showWorkerRenewal" type="button">Hợp đồng hết hạn · Xem gia hạn</button></div>
+    <div class="farm-alert delivery-status" id="deliveryHud" hidden></div>
+    <div id="marketAlert" hidden><button class="b farm-alert delivery-status" id="marketGuide" type="button">Chợ nổi đang họp · Chỉ đường</button></div>
+  </div>
+  <div class="canvas-stage"><canvas id="cv" aria-label="Khu nông trại"></canvas></div>
+  <div class="play-panel">
+    <div class="fishing-hud" id="fishingHud" hidden>
+      <strong id="fishingStatus"></strong>
+      <div class="reel-track" id="reelTrack" hidden aria-label="Bấm hành động khi kim vào vùng xanh">
+        <span id="reelZone"></span><span id="reelNeedle"></span>
+      </div>
+    </div>
+    <div class="hint" id="hint"></div>
+    <div class="msg" id="msg" role="status">Đi tới từng luống để cuốc, gieo, tưới và thu hoạch · F chọn phân bón · Mua hạt ở tiệm giống, kéo xe nông sản tới tiệm để bán.</div>
+    <div class="ctl">
+      <div class="pad"><button class="u" data-k="u" aria-label="Lên">▲</button><button class="l" data-k="l" aria-label="Trái">◀</button><button class="r" data-k="r" aria-label="Phải">▶</button><button class="d" data-k="d" aria-label="Xuống">▼</button></div>
+      <div class="touch-actions">
+        <button class="act" id="act">Hành động</button>
+        <button class="b" id="touchGuide">Chỉ đường</button>
+        <button class="b" id="touchDrop">Thả xe</button>
+      </div>
+    </div>
+    <div class="farm-tools" id="farmTools">
+      <div class="farm-status" id="farmStatus"></div>
+      <div class="row"><button class="b" id="quickFeed" type="button" disabled title="Cho các chuồng đang đói ăn, mỗi chuồng dùng một cám hoặc lúa">Cho cả đàn ăn</button></div>
+      <div class="row" id="hot"></div>
+      <div class="inv" id="inv"></div>
+      <div class="row"><button class="b" id="gearBtn">🎣 Đồ câu</button><button class="b" id="rideGuide">🛵 Gọi shipper</button><button class="b" id="realtyGuide">📍 Đường đến Nhà đất</button><button class="b" id="arcadeGuide">🎡 Đường đến Giải trí</button><button class="b on" id="returnBoat" hidden>Về bến</button></div>
+      <div class="foot"><span>Thu hoạch rau củ chín trước tối, hoặc nhận nuôi chó giữ nhà ở tiệm thú nuôi.</span><button class="b" id="reset">Chơi lại</button></div>
+    </div>
+  </div>
+</div>
+<dialog class="box restart-dialog" id="restartConfirm" aria-labelledby="restartTitle" aria-describedby="restartDetails">
+  <h2 id="restartTitle">Bạn đã chắc chắn chưa?</h2>
+  <p id="restartDetails">Chơi lại sẽ bắt đầu một nông trại mới và ghi đè bản lưu hiện tại.</p>
+  <div class="checkout-actions">
+    <button class="b on" type="button" id="restartCancel" autofocus>Hủy</button>
+    <button class="b" type="button" id="restartAccept">Chơi lại</button>
+  </div>
+</dialog>
+<div id="menu"><div class="box mbox" role="dialog" aria-label="Menu">
+  <h1 class="big">Nông trại miền Tây</h1>
+  <p id="msub"></p>
+  <button class="b on" id="mCont">Chơi tiếp</button>
+  <button class="b" id="mNew">Chơi mới</button>
+  <button class="b" id="mSave" hidden>Lưu game</button>
+  <button class="b" id="mHome" hidden>Về màn hình chính</button>
+  <button class="b" id="mSnd"></button>
+  <button class="b" id="mFullscreen" type="button" aria-pressed="false">Toàn màn hình</button>
+  <small>WASD/mũi tên: đi · E: hành động · F: phân · X: thuốc · Q: thả xe · 1–9/0: chọn hạt · Esc: tạm dừng · M: bật/tắt tiếng · G: chỉ đường · H: toàn màn hình · Game tự lưu mỗi 5 giây</small>
+</div></div>
+<div id="ck" hidden><div class="box mbox" role="dialog" aria-label="Điểm danh"><h2>📅 Điểm danh hằng ngày</h2><p id="ckInfo"></p><div id="ckGrid" class="ckg"></div><button class="b on" id="ckGo">Nhận quà hôm nay</button><button class="b" id="ckClose">Đóng</button></div></div>
+<div id="wh" hidden>
+  <div class="box" role="dialog" aria-labelledby="warehouseTitle">
+    <h2 id="warehouseTitle">Kho và chuồng</h2>
+    <div class="warehouse-tabs" id="warehouseTabs" role="group" aria-label="Các kệ trong kho">
+      <button class="b" data-warehouse="all">Tất cả</button>
+      <button class="b" data-warehouse="produce">Nông sản</button>
+      <button class="b" data-warehouse="supplies">Vật tư</button>
+      <button class="b" data-warehouse="cold">Đồ giữ mát</button>
+    </div>
+    <div id="whList"></div>
+    <button class="b on panel-close" id="closeWh">Đóng kho đồ</button>
+  </div>
+</div>
+<div id="home" hidden>
+  <div class="box mbox home-box" role="dialog" aria-labelledby="homeTitle">
+    <h2 id="homeTitle">Cơm nhà</h2>
+    <p id="homeInfo"></p>
+    <p id="homeNote"></p>
+    <button class="b on" id="eatHome" hidden>Ăn cơm (+50 ⚡)</button>
+    <button class="b" id="restShort">Nghỉ 20 giây (+40 ⚡)</button>
+    <button class="b on" id="restNight">Ngủ đến sáng (hồi đầy ⚡)</button>
+    <button class="b" id="closeHome">Quay lại phòng</button>
+  </div>
+</div>
+<div id="livestock" class="dialog-overlay" hidden>
+  <div class="box" role="dialog" aria-labelledby="penTitle">
+    <h2 id="penTitle"></h2>
+    <p id="penInfo" class="panel-info"></p>
+    <div class="warehouse-tabs">
+      <button class="b" type="button" id="penFeed">Cho ăn</button>
+      <button class="b" type="button" id="penFeedAll" title="Mỗi chuồng đang đói dùng một cám hoặc lúa">Cho cả đàn ăn</button>
+      <button class="b" type="button" id="penWater">Cho nước · 3 ngày</button>
+      <button class="b" type="button" id="penCollect">Thu sản phẩm</button>
+      <button class="b on" type="button" id="duckRelease" hidden>Thả vịt xuống ao</button>
+    </div>
+    <div id="penRows"></div>
+    <section id="penSale" class="shop-section" aria-labelledby="penSaleTitle" hidden>
+      <h3 id="penSaleTitle">Chở đến nhà hàng</h3>
+      <p id="penSaleInfo" class="panel-info"></p>
+      <div id="penSaleRows"></div>
+    </section>
+    <button class="b panel-close" id="closeLivestock" type="button">Đóng</button>
+  </div>
+</div>
+<div id="delivery" class="dialog-overlay" hidden>
+  <div class="box delivery-box" role="dialog" aria-labelledby="deliveryTitle">
+    <h2 id="deliveryTitle">Liên hệ cửa hàng</h2>
+    <div class="warehouse-tabs" role="group" aria-label="Mua hoặc bán tại nhà">
+      <button class="b on" id="phoneBuy" type="button" aria-pressed="true">Mua hàng</button>
+      <button class="b" id="phoneSell" type="button" aria-pressed="false">Bán tại nhà</button>
+    </div>
+    <p class="panel-info" id="deliveryStatus"></p>
+    <div class="delivery-form" id="deliveryForm">
+      <label for="deliveryStore">Cửa hàng</label><select id="deliveryStore"></select>
+      <label for="deliveryItem">Sản phẩm</label><select id="deliveryItem"></select>
+      <label for="deliveryQuantity">Số lượng</label><input id="deliveryQuantity" type="number" min="1" max="99" step="1" inputmode="numeric" value="1">
+      <button class="b" id="deliveryAdd" type="button">Thêm vào giỏ</button>
+      <div class="delivery-cart" id="deliveryCart"></div>
+      <dl class="delivery-quote">
+        <dt>Tiền hàng</dt><dd id="deliveryGoods"></dd>
+        <dt>Phí giao</dt><dd id="deliveryFee"></dd>
+        <dt>Phương tiện</dt><dd id="deliveryMethod"></dd>
+        <dt>Tổng tiền</dt><dd id="deliveryTotal"></dd>
+      </dl>
+      <p class="panel-info" id="deliveryNotice" role="status"></p>
+      <button class="b on" id="deliverPay" type="button">Đặt hàng</button>
+    </div>
+    <div class="delivery-form" id="homeSaleForm" hidden>
+      <label for="homeBuyer">Tiệm thu mua</label><select id="homeBuyer"></select>
+      <div class="delivery-cart" id="homeSaleRows"></div>
+      <dl class="delivery-quote">
+        <dt>Tiền hàng</dt><dd id="homeSaleGoods">—</dd>
+        <dt>Phí thu gom</dt><dd id="homeSaleFee">—</dd>
+        <dt>Thực nhận</dt><dd id="homeSaleTotal">—</dd>
+      </dl>
+      <p id="homeSaleNotice" class="panel-info" role="status"></p>
+      <button class="b on" id="homeSaleConfirm" type="button" disabled>Hẹn lấy hàng</button>
+    </div>
+    <button class="b panel-close" id="closeDelivery" type="button">Đóng</button>
+  </div>
+</div>
+<div id="ride" class="dialog-overlay" hidden>
+  <div class="box delivery-box" role="dialog" aria-labelledby="rideTitle">
+    <h2 id="rideTitle">Đi xe cùng shipper</h2>
+    <p id="rideFare" class="panel-info" role="status"></p>
+    <div class="ride-stops" id="rideStops"></div>
+    <button class="b on panel-close" id="ridePay" type="button" disabled>Trả tiền và lên xe</button>
+    <button class="b panel-close" id="rideClose" type="button">Đóng</button>
+  </div>
+</div>
+<div id="neighbor" class="dialog-overlay" hidden>
+  <div class="box mbox home-box" role="dialog" aria-labelledby="neighborTitle">
+    <h2 id="neighborTitle"></h2>
+    <p class="neighbor-line" id="neighborLine" role="status"></p>
+    <p id="neighborOffer"></p>
+    <button class="b" id="neighborChat">Trò chuyện</button>
+    <button class="b on" id="neighborTrade">Trao đổi</button>
+    <button class="b" id="closeNeighbor">Đứng dậy</button>
+  </div>
+</div>
+<div id="shop" hidden>
+  <div class="box" role="dialog" aria-labelledby="shopTitle">
+    <h2 id="shopTitle"></h2>
+    <div class="merchant-dialog">
+      <span id="shopAvatar" class="merchant-avatar" aria-hidden="true"></span>
+      <div><strong id="shopOwner"></strong><p id="shopLine"></p></div>
+    </div>
+    <label class="seed-sale-mode" id="seedSaleMode" hidden><input id="seedPacks" type="checkbox" checked> Mua theo gói 5 hạt</label>
+    <div class="cols"><div><h2>Mua</h2><div id="buy"></div></div><div><h2>Bán</h2><div id="sell"></div><button class="b" id="sellAll" style="width:100%;margin-top:6px">Bán tất cả</button></div></div>
+    <section id="livestockSales" class="shop-section" aria-labelledby="livestockTitle" hidden>
+      <h2 id="livestockTitle">Thu mua vật nuôi làm thịt</h2>
+      <p class="panel-info" id="livestockInfo"></p>
+      <div id="livestockRows"></div>
+    </section>
+    <button class="b on" id="closeShop" style="width:100%;margin-top:10px">Rời cửa hàng</button>
+  </div>
+</div>
+<div class="dialog-overlay" id="realty" hidden>
+  <div class="box" role="dialog" aria-labelledby="realtyTitle">
+    <h2 id="realtyTitle">Văn phòng nhà đất</h2>
+    <div class="merchant-dialog">
+      <span id="realtyAvatar" class="merchant-avatar" aria-hidden="true"></span>
+      <div><strong id="realtyOwner"></strong><p id="realtyLine"></p></div>
+    </div>
+    <div id="farmhandRows"></div>
+    <div id="planterRows"></div>
+    <details class="planter-plan">
+      <summary>Giao việc cho người gieo giống</summary>
+      <label>Hạt gieo <select id="planterSeed"></select></label>
+      <label><input type="checkbox" id="planter_empty"> Tự cuốc đất nếu làm một mình</label>
+      <label><input type="checkbox" id="planter_animals"> Thả con giống vào chuồng</label>
+      <label><input type="checkbox" id="planter_fish"> Thả cá giống xuống ao</label>
+      <p class="panel-info">Khi thuê cả hai, người chăm cuốc đất và người gieo ưu tiên khu mới mua. Hạt giống lấy từ túi hoặc kho.</p>
+    </details>
+    <p class="panel-info">Gieo hạt, thu hoạch và thả giống để lên cấp, mở thêm gói đất và chuồng.</p>
+    <div id="realtyRows"></div>
+    <button class="b on panel-close" id="closeRealty">Rời văn phòng</button>
+  </div>
+</div>
+<div id="workerRenewal" class="dialog-overlay" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="workerRenewalTitle">
+    <h2 id="workerRenewalTitle">Gia hạn hợp đồng</h2>
+    <p id="workerRenewalText"></p>
+    <p class="panel-info" id="renewalBalance"></p>
+    <div class="checkout-actions">
+      <button class="b" id="declineWorker" type="button">Dừng hợp đồng</button>
+      <button class="b on" id="renewWorker" type="button">Ký tiếp</button>
+    </div>
+  </div>
+</div>
+<div id="checkout" class="dialog-overlay" hidden>
+  <div class="box checkout-box" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
+    <h2 id="checkoutTitle"></h2>
+    <div class="merchant-dialog">
+      <span id="checkoutAvatar" class="merchant-avatar" aria-hidden="true"></span>
+      <div><strong id="checkoutOwner"></strong><p id="checkoutLine" role="status"></p></div>
+    </div>
+    <div class="checkout-summary"><strong id="checkoutItem"></strong><span id="checkoutBalance"></span></div>
+    <div class="checkout-quantity" id="checkoutQuantity" hidden>
+      <label for="checkoutCount" id="checkoutCountLabel">Số lượng</label>
+      <div class="quantity-controls">
+        <button class="b" id="checkoutLess" type="button" aria-label="Giảm số lượng">−</button>
+        <input id="checkoutCount" type="number" min="1" max="99" step="1" inputmode="numeric" value="1">
+        <button class="b" id="checkoutMore" type="button" aria-label="Tăng số lượng">+</button>
+      </div>
+    </div>
+    <p class="checkout-notice" id="checkoutNotice" hidden></p>
+    <div class="checkout-actions">
+      <button class="b" id="checkoutBack">Đổi món</button>
+      <button class="b on" id="checkoutPay">Trả tiền</button>
+      <button class="b on" id="checkoutLeave" hidden>Rời cửa hàng</button>
+    </div>
+  </div>
+</div>
+<div id="arcade" class="dialog-overlay" hidden>
+  <div class="box arcade-box" role="dialog" aria-modal="true" aria-labelledby="arcadeTitle">
+    <header class="arcade-header"><h2 id="arcadeTitle"></h2><span id="arcadeBalance"></span></header>
+    <div id="arcadeBody"></div>
+    <footer class="arcade-footer"><button class="b" id="arcadeBack" hidden>Về sảnh</button><button class="b" id="closeArcade">Ra thị trấn</button></footer>
+  </div>
+</div>
+<div id="town" hidden>
+  <div class="box" role="dialog" aria-labelledby="townTitle">
+    <h2 id="townTitle"></h2>
+    <p id="townInfo"></p>
+    <div id="townRows"></div>
+    <button class="b panel-close" id="marketSellAll" type="button" hidden>Bán hết hàng mang theo</button>
+    <button class="b on panel-close" id="closeTown">Đóng</button>
+  </div>
+</div>
+<div id="pump" hidden>
+  <div class="box" role="dialog" aria-labelledby="pumpTitle">
+    <h2 id="pumpTitle">Máy bơm nước</h2>
+    <p class="panel-info">Tưới tất cả cây đang khô trong một cụm luống, tốn 3 năng lượng mỗi lần.</p>
+    <div id="pumpRows"></div>
+    <button class="b on panel-close" id="closePump">Đóng</button>
+  </div>
+</div>
+<div id="tackle" hidden>
+  <div class="box" role="dialog" aria-labelledby="tackleTitle">
+    <h2 id="tackleTitle"></h2>
+    <div id="tackleMerchant" class="merchant-dialog" hidden>
+      <span id="tackleAvatar" class="merchant-avatar" aria-hidden="true"></span>
+      <div><strong id="tackleOwner"></strong><p id="tackleLine"></p></div>
+    </div>
+    <p class="panel-info" id="fishConditions"></p>
+    <div class="cols">
+      <section><h3>Cần câu</h3><div id="rodRows"></div></section>
+      <section><h3>Mồi câu</h3><div id="baitRows"></div></section>
+    </div>
+    <details class="fish-records"><summary>Sổ cá</summary><ul id="fishRecords"></ul></details>
+    <button class="b on panel-close" id="closeTackle">Đóng</button>
+  </div>
+</div>
+<div class="dialog-overlay" id="boatRental" hidden>
+  <div class="box mbox" role="dialog" aria-labelledby="boatTitle">
+    <h2 id="boatTitle">Bến ghe chợ nổi</h2>
+    <p id="boatInfo"></p>
+    <button class="b on" id="hireBoat">Thuê ghe</button>
+    <button class="b" id="buyBoat" type="button">Mua ghe</button>
+    <button class="b" id="closeBoat">Đóng</button>
+  </div>
+</div>
+<script src="world.js"></script>
+<script src="town.js"></script>
+<script src="traffic.js"></script>
+<script src="overtaking.js"></script>
+<script src="road-routing.js"></script>
+<script src="angling.js"></script>
+<script src="boating.js"></script>
+<script src="farmstead.js"></script>
+<script src="livestock.js"></script>
+<script src="farmhand.js"></script>
+<script src="homestead.js"></script>
+<script src="checkout.js"></script>
+<script src="delivery.js"></script>
+<script src="home-sales.js"></script>
+<script src="rides.js"></script>
+<script src="arcade-games.js"></script>
+<script src="arcade.js"></script>
+<script src="render.js"></script>
+<script src="fish-art.js"></script>
+<script src="livestock-art.js"></script>
+<script src="people-art.js"></script>
+<script src="vehicle-art.js"></script>
+<script src="homestead-art.js"></script>
+<script src="delivery-art.js"></script>
+<script src="fullscreen.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
