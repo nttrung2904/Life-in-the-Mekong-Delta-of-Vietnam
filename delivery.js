@@ -5,18 +5,18 @@ const DELIVERY_CLASSES={
 };
 const DELIVERY_TRUCK_MIN=16, DELIVERY_TRUCK_FEE=12, DELIVERY_WALK_TIME=2;
 const DELIVERY_GATE=mapPoint('Shipper trước cổng',19.63,7.58);
-const DELIVERY_CURB=[19.75,10.55];
-const DELIVERY_IN=trafficRoute([[20.5,-1.4],[20.5,9.65],[19.75,9.65],DELIVERY_CURB],false,false);
-const DELIVERY_OUT=trafficRoute([DELIVERY_CURB,[19.75,11.2],[20.5,11.2],[20.5,19.5],[26,19.5]],false,false);
-const DELIVERY_ON_FOOT=[DELIVERY_CURB,[DELIVERY_GATE.x/T,DELIVERY_GATE.y/T]];
+const DELIVERY_CURB=[22.4,10.55];
+const DELIVERY_IN=trafficRoute([[20.5,-1.4],[20.5,9.65],[22.4,9.65],DELIVERY_CURB],false,false);
+const DELIVERY_OUT=trafficRoute([DELIVERY_CURB,[22.4,11.2],[20.5,11.2],[20.5,19.5],[26,19.5]],false,false);
+const DELIVERY_ON_FOOT=[DELIVERY_CURB,[22.4,8.45],[19.63,8.45],[DELIVERY_GATE.x/T,DELIVERY_GATE.y/T]];
 const DELIVERY_TO_GATE=trafficRoute(DELIVERY_ON_FOOT,true);
 const DELIVERY_TO_CURB=trafficRoute([...DELIVERY_ON_FOOT].reverse(),true);
-const DELIVERY_TRUCK_SPEC={length:27,width:11,pace:74,accel:44,brake:110};
+const DELIVERY_TRUCK_SPEC={length:31,width:12,pace:92,accel:52,brake:120};
 const DELIVERY_ENTRY=mapPoint('Lối vào điểm giao',20.5,9.5);
 const DELIVERY_EXIT=mapPoint('Lối ra điểm giao',20.5,11.5);
 const DELIVERY_DOCK=mapPoint('Chỗ đỗ giao hàng',...DELIVERY_CURB);
-const DELIVERY_IN_TAIL=[mapPoint('',20.5,9.65),mapPoint('',19.75,9.65),DELIVERY_DOCK];
-const DELIVERY_OUT_HEAD=[DELIVERY_DOCK,mapPoint('',19.75,11.2),mapPoint('',20.5,11.2),DELIVERY_EXIT];
+const DELIVERY_IN_TAIL=[mapPoint('',20.5,9.65),mapPoint('',22.4,9.65),DELIVERY_DOCK];
+const DELIVERY_OUT_HEAD=[DELIVERY_DOCK,mapPoint('',22.4,11.2),mapPoint('',20.5,11.2),DELIVERY_EXIT];
 const DELIVERY_DISPATCH={
   consolidated:mapPoint('Điểm gom hàng',24,6.5),
   tap:mapPoint('Đường cạnh tiệm tạp hóa',26.5,6.5),
@@ -25,6 +25,19 @@ const DELIVERY_DISPATCH={
   pet:mapPoint('Đường cạnh tiệm thú nuôi',26.5,18.5),
   tackle:mapPoint('Đường cạnh quầy đồ câu',58.5,25.5),
 };
+const freightRoutePoints=(start,end=DELIVERY_ENTRY)=>[
+  start,
+  mapPoint('',start.x/T,6.5),
+  mapPoint('',20.5,6.5),
+  mapPoint('',20.5,end.y/T),
+  end,
+];
+function freightRoute(start,end,traffic=[]){
+  const planned=roadRoute(start,end,{spec:DELIVERY_TRUCK_SPEC,traffic});
+  if(planned)return planned;
+  const points=freightRoutePoints(start,end);
+  return serviceRoute(points,roadTravelTime(points,DELIVERY_TRUCK_SPEC,traffic));
+}
 const deliveryRouteCache=new WeakMap();
 let deliveryDeparture=null,deliveryRoadActor=null;
 let phoneMode='buy';
@@ -95,7 +108,9 @@ function shipmentRoute(order){
 
 function startShipmentMotion(order){
   const spec=deliverySpec(order.truck),traffic=roadTraffic();
-  let route=roadRoute(shipmentDispatch(order),DELIVERY_ENTRY,{spec,traffic});
+  const dispatch=shipmentDispatch(order);
+  let route=order.truck?freightRoute(dispatch,DELIVERY_ENTRY,traffic):
+    roadRoute(dispatch,DELIVERY_ENTRY,{spec,traffic});
   let roadPoints=route?.points,eta=route?.eta??Infinity;
   if(!order.lines&&!order.truck){
     const request=fleetDispatches([DELIVERY_ENTRY],traffic).get(0);
@@ -168,7 +183,8 @@ function shipmentRoadVehicle(){
   if(occupied)return null;
   const roadGoal=order?DELIVERY_ENTRY:route===DELIVERY_OUT?null:run.roadGoal;
   deliveryRoadActor={shipment:run,route,kind:run.truck?'truck':'motorbike',roadGoal,roadTail:order?DELIVERY_IN_TAIL:undefined,
-    spec,pace:spec.pace,speed:0,at,travel:at,c:'#db8750',turn:0,delivery:true,overtake};
+    spec,pace:spec.pace,speed:0,at,travel:at,c:'#db8750',turn:0,delivery:true,
+    elevated:Boolean(route.elevated),overtake};
   trafficPose(deliveryRoadActor);
   return deliveryRoadActor;
 }
@@ -220,9 +236,6 @@ function openDeliveryDesk(){
   const stores=$('deliveryStore'),prev=stores.value||'seed';
   stores.replaceChildren(...DELIVERY_STORES.map(({k,n})=>new Option(n,k)));
   stores.value=prev;
-  const buyer=$('homeBuyer'),lastBuyer=buyer.value||'tap';
-  buyer.replaceChildren(...HOME_BUYERS.map(({k,n})=>new Option(n,k)));
-  buyer.value=lastBuyer;
   phoneMode='buy';
   if(!activeShipment()){chooseDeliveryStore();renderDeliveryCart()}
   refreshDeliveryStatus();

@@ -1,4 +1,4 @@
-const OVERTAKE_LOOKAHEAD=3*T,TRUCK_OVERTAKE_LOOKAHEAD=4.5*T,OVERTAKE_MAX_LENGTH=18*T;
+const OVERTAKE_LOOKAHEAD=3*T,TRUCK_OVERTAKE_LOOKAHEAD=5.5*T,OVERTAKE_MAX_LENGTH=18*T;
 const OVERTAKE_ZONES=[...TRAFFIC_ZONES,...ROAD_MARKED_CROSSINGS,tileRect(29.85,6,1.3,2)];
 const clampUnit=value=>Math.max(0,Math.min(1,value));
 
@@ -8,17 +8,18 @@ function overtakingPoint(route,at,pass){
   const entering=at<pass.leave,merging=at>pass.merge;
   const length=entering?pass.leave-pass.start:pass.end-pass.merge;
   const ratio=entering?(at-pass.start)/length:merging?(pass.end-at)/length:1;
-  const offset=T*ratio*ratio*(3-2*ratio);
-  const slope=(entering?1:merging?-1:0)*T*6*ratio*(1-ratio)/length;
+  const span=pass.offset??T;
+  const offset=span*ratio*ratio*(3-2*ratio);
+  const slope=(entering?1:merging?-1:0)*span*6*ratio*(1-ratio)/length;
   const {x,y,dx,dy}=point,norm=Math.hypot(1,slope);
   return {x:x+dy*offset,y:y-dx*offset,dx:(dx+dy*slope)/norm,dy:(dy-dx*slope)/norm};
 }
 
 function trafficActorPoint(actor,at){
   const point=overtakingPoint(actor.route,at,actor.overtake);
-  if(!actor.ped)return point;
-  const offset=clampUnit(Math.min(at/17,(actor.route.length-at)/17))*6;
-  return {...point,x:point.x-point.dy*offset,y:point.y+point.dx*offset};
+  const side=(actor.ped?clampUnit(Math.min(at/17,(actor.route.length-at)/17))*6:0)+(actor.yieldOffset||0);
+  if(!side)return point;
+  return {...point,x:point.x-point.dy*side,y:point.y+point.dx*side};
 }
 
 function passRoad(route,pass,spec){
@@ -29,9 +30,10 @@ function passRoad(route,pass,spec){
   const low=Math.min(a[axis],b[axis]),high=Math.max(a[axis],b[axis]);
   const margin=spec.length+7;
   const road=ROADS.find(road=>{
-    if(road.axis!==(horizontal?'h':'v'))return false;
-    const lane=road[cross]+(horizontal?leg.dx>0?1.5:.5:leg.dy>0?.5:1.5)*T;
-    return a[cross]===lane&&low-margin>=road[axis]&&high+margin<=road[axis]+(horizontal?road.w:road.h);
+    if(road.median||road.axis!==(horizontal?'h':'v'))return false;
+    const width=horizontal?road.h:road.w;
+    const lane=road[cross]+(horizontal?leg.dx>0?width*.75:width*.25:leg.dy>0?width*.25:width*.75);
+    return Math.abs(a[cross]-lane)<8&&low-margin>=road[axis]&&high+margin<=road[axis]+(horizontal?road.w:road.h);
   });
   if(!road)return false;
   const length=horizontal?'w':'h',width=horizontal?'h':'w';
@@ -46,7 +48,8 @@ function loadOvertake(pass,route,at,spec){
   const {start,leave,merge,end}=pass;
   if(![start,leave,merge,end].every(Number.isFinite)||start<0||start>at||at>=end||
     !(start<leave&&leave<=merge&&merge<end)||end-start>OVERTAKE_MAX_LENGTH||!passRoad(route,pass,spec))return null;
-  return {start,leave,merge,end};
+  const offset=Number.isFinite(pass.offset)?pass.offset:T;
+  return {start,leave,merge,end,offset};
 }
 
 function overtakeTravelTime(actor,distance){
@@ -78,9 +81,9 @@ function passClear(actor,pass,obstacles,road){
   }
   for(let at=pass.start;;at=Math.min(pass.end,at+4)){
     const point=overtakingPoint(actor.route,at,pass),time=overtakeTravelTime(actor,at-pass.start);
-    const size=trafficHalfSize(point,actor.spec);
-    if(point.x-size.x<road.x||point.x+size.x>road.x+road.w||
-      point.y-size.y<road.y||point.y+size.y>road.y+road.h)return false;
+    const size=trafficHalfSize(point,actor.spec),curb=3;
+    if(point.x-size.x<road.x-curb||point.x+size.x>road.x+road.w+curb||
+      point.y-size.y<road.y-curb||point.y+size.y>road.y+road.h+curb)return false;
     if(nearby.some(other=>trafficOverlaps(point,actor.spec,trafficForecast(other,time))))return false;
     if(at===pass.end)break;
   }
@@ -102,15 +105,18 @@ function planOvertake(actor,obstacles){
     if(distance>0&&distance<leadDistance&&lateral<6){leader=other;leadDistance=distance}
   }
   if(!leader)return null;
-  const leaderSpeed=Math.max(leader.speed||0,leader.pace||0);
+  const leaderPace=leader.pace||0,leaderSpeed=leader.speed<leaderPace*.6?leader.speed:Math.max(leader.speed||0,leaderPace);
   if(pace-leaderSpeed<10)return null;
-  const shift=truck?96:44,clearance=spec.length+leader.spec.length+13;
+  const shift=truck?128:48,clearance=spec.length+leader.spec.length+13;
   const maximum=Math.min(leg.end-at-1,OVERTAKE_MAX_LENGTH);
   for(let merge=Math.max(shift,leadDistance+clearance);merge+shift<maximum;merge+=8){
     if(merge-leadDistance-leaderSpeed*overtakeTravelTime(actor,merge)<clearance)continue;
     const pass={start:at,leave:at+shift,merge:at+merge,end:at+merge+shift};
     const road=passRoad(route,pass,spec);
-    return road&&passClear(actor,pass,obstacles,road)?pass:null;
+    if(!road)return null;
+    const roadW=road.axis==='h'?road.h:road.w;
+    pass.offset=roadW<2*T-2?Math.min(T*.85,roadW*.46):T;
+    if(passClear(actor,pass,obstacles,road))return pass;
   }
   return null;
 }

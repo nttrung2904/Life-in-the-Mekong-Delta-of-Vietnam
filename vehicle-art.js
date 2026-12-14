@@ -189,6 +189,7 @@ function paintCyclo(cyclo){
 }
 
 function paintDeliveryTruck(truck){
+  ctx.scale(truck.spec.length/27,truck.spec.width/11);
   paintCarTires(-17,16,9.6);
   vehicleBox(-27,-9.7,53,19.4,'#3f443e',3.5);
   elevatedVehiclePart(truck,2.2,()=>{
@@ -204,7 +205,7 @@ function paintDeliveryTruck(truck){
     vehicleBox(9.4,-6.9,5.4,1,'#ffd5a5ac',.5);
     for(const y of [-9.4,9.4])vehicleBox(16,y-1.2,3.7,2.4,'#434945',.7);
   });
-  elevatedVehiclePart(truck,6.8,()=>{
+  elevatedVehiclePart(truck,10.5,()=>{
     const roof=ctx.createLinearGradient(0,-10,0,10);
     roof.addColorStop(0,'#f8efd6');roof.addColorStop(1,'#c9b895');
     vehicleBox(-27,-10,34.4,20,'#a8987d',2.4);

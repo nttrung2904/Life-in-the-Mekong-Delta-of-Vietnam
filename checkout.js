@@ -4,7 +4,7 @@ const MERCHANTS={
   rest:{name:'Bếp trưởng',icon:'👨‍🍳',color:'#a64b6b',goods:['🍜','🍚','🍵'],greeting:'Mời bạn vào! Hôm nay bạn gọi món gì?'},
   pet:{name:'Cô Năm',icon:'👩‍🌾',color:'#aa6738',goods:['🐤','🦆','🐟'],greeting:'Chào bạn! Bạn muốn mua cá giống, con giống hay nhận nuôi chó?'},
   realty:{name:'Chú Bảy',icon:'🧑‍💼',color:'#a8663e',goods:['📋','🗺️','📐'],greeting:'Chào bạn! Bạn muốn mở rộng phần nào của nông trại?'},
-  tackle:{name:'Chú Ba',icon:'🎣',color:'#38787d',goods:['🎣','🪱','🐟'],greeting:'Chào bạn! Bạn cần tìm cần câu hay mồi câu?'},
+  tackle:{name:'Chú Ba',icon:'🎣',color:'#38787d',goods:['🎣','🪱','🐟'],greeting:'Chào bạn! Bạn cần cần câu, mồi câu hay vợt bắt ếch?'},
 };
 const MERCHANT_FAREWELL='Cảm ơn bạn đã ghé. Hẹn gặp lại nhé!';
 const MAX_PURCHASE_QUANTITY=99;

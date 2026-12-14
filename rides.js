@@ -6,6 +6,7 @@ const RIDE_STOPS={
   pet:{name:SHOPS[3].n,point:mapPoint('Đường cạnh tiệm thú nuôi',26.5,18.5),drop:SHOPS[3]},
   arcade:{name:ARCADE_HALL.n,point:mapPoint('Đường đến trung tâm giải trí',42.5,12.5),drop:ARCADE_HALL},
   realty:{name:REALTY.n,point:mapPoint('Đường đến văn phòng nhà đất',34.5,12.5),drop:REALTY},
+  mountain:{name:'Lối lên Núi Mây',point:mapPoint('Đường vào Núi Mây',84.5,7.5),drop:MOUNTAIN_GATE},
   east:{name:EAST_FIELD.n,point:mapPoint('Đường ven kênh',84.5,25.5),drop:mapPoint(EAST_FIELD.n,84.5,26.45)},
   south:{name:SOUTH_WETLAND.n,point:mapPoint('Đường cạnh hồ Tràm Nam',43.5,54),drop:mapPoint(SOUTH_WETLAND.n,43.5,54.65)},
   dock:{name:'Bến ghe chợ nổi',point:mapPoint('Đường cạnh bến ghe',58.5,30.5),drop:BOAT_RENTAL},
@@ -15,7 +16,7 @@ DEST.push(CANAL_FARM,RIDE_MEETING);
 const RIDE_PATROLS={
   town:[RIDE_STOPS.town.point,RIDE_STOPS.restaurant.point,RIDE_STOPS.arcade.point,mapPoint('Đường phía bắc',21.5,3)],
   west:[mapPoint('Đường ven hồ lớn',9.5,18.5),RIDE_STOPS.home.point,RIDE_STOPS.pet.point],
-  east:[RIDE_STOPS.east.point,mapPoint('Đường phía đông',87,18.5)],
+  east:[RIDE_STOPS.east.point,mapPoint('Đường phía đông',87,18.5),RIDE_STOPS.mountain.point],
   river:[RIDE_STOPS.dock.point,RIDE_STOPS.realty.point],
   south:[RIDE_STOPS.south.point,mapPoint('Đường phía nam',21.5,51)],
 };

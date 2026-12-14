@@ -47,7 +47,7 @@ const livestockTag=animal=>ANIMALS[animal.t].name+' #'+animal.tag;
 const ducksSwimming=()=>S.duckReleaseDay===gameDay()&&!isFarmNight();
 const animalThirsty=animal=>animal.t!=='vit'&&animal.w<=0;
 const mealEnds=id=>id%2?(id-1)/2*DAY_SECONDS+MORNING_END*DAY_SECONDS:id/2*DAY_SECONDS;
-const animalHungry=(animal,time=t)=>animal.meal?time>=mealEnds(animal.meal):animal.f<=0;
+const animalHungry=(animal,time=t)=>!isFarmNight(time)&&(animal.meal?time>=mealEnds(animal.meal):animal.f<=0);
 
 function livestockMeal(time=t){
   if(isFarmNight(time))return null;

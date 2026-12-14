@@ -107,3 +107,22 @@ function drawPerson({x,y,d,walk,phase,shirt,hat,skin,farmer=false}){
   }
   ctx.restore();
 }
+
+function drawSeatedPerson({x,y,phase,shirt,hat,skin}){
+  const sway=Math.sin(phase)*.45;
+  ctx.fillStyle='#211c253d';ctx.beginPath();ctx.ellipse(x,y+8,10,3.5,0,0,Math.PI*2);ctx.fill();
+  ctx.save();ctx.translate(x,y+sway);
+  personLimb('#414e60',4.4,[-3,-10,-4,-5,-10,-4]);
+  personLimb('#364352',4.4,[3,-10,5,-5,10,-4]);
+  ctx.fillStyle='#3c3129';rr(-12,-5.7,6,3,1);rr(7,-5.7,6,3,1);
+  ctx.fillStyle=shirt;ctx.strokeStyle='#3a3930';ctx.lineWidth=.8;ctx.beginPath();
+  ctx.moveTo(-7,-25);ctx.quadraticCurveTo(0,-28,7,-25);ctx.lineTo(6,-10);
+  ctx.quadraticCurveTo(0,-7,-6,-10);ctx.closePath();ctx.fill();ctx.stroke();
+  personLimb(skin,3,[-6,-23,-10,-18,-7,-15]);
+  personLimb(skin,3,[6,-23,10,-18,7,-15]);
+  ctx.fillStyle=skin;rr(-3.7,-32.5,7.4,7,2.4);
+  ctx.fillStyle='#49372e';rr(-5.1,-37,10.2,6,3);
+  ctx.fillStyle=hat;rr(-8,-34.5,16,2.4,1.2);
+  ctx.fillStyle='#ffffff35';rr(-5,-33.5,6,.7,.35);
+  ctx.restore();
+}

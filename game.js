@@ -19,6 +19,14 @@ const CROP_TOOLS={
 const KEYS=Object.keys(CROPS),FRY={cost:15,time:45,price:60,max:4},FEED=4,WATER=14,FED=20;
 const SAVE_KEY = 'nongtrai_v2', GUAVA_PRICE = 16, GUAVA_REGROW = 45;
 const PUMP_PRICE = 90, PUMP_ENERGY = 3;
+const MOUNTAIN_DRINK_PRICE=30,MOUNTAIN_DRINK_ENERGY=40;
+const DOCK_FOOD_MENU=[
+  {id:'banh_chuoi',name:'🍌 Bánh chuối nướng (+20 ⚡)',price:10,energy:20,desc:'Nóng hổi thơm bơ · Ăn ngay'},
+  {id:'nuoc_mia',name:'🥤 Nước mía tắc (+35 ⚡)',price:18,energy:35,desc:'Giải khát mát lạnh · Ăn ngay'},
+  {id:'banh_xeo',name:'🥞 Bánh xèo miền Tây (+55 ⚡)',price:28,energy:55,desc:'Giòn rụm rau sống · Ăn ngay'},
+  {id:'che_buoi',name:'🍧 Chè bưởi cốt dừa (+80 ⚡)',price:40,energy:80,desc:'Bồi bổ sức lực · Ăn ngay'},
+];
+let dockFoodEnergyStamp=-1;
 let pumpStamp='', pumpPulseUntil=0;
 const emptyPlot = () => ({s:1,c:null,p:0,w:0,f:0,sprayed:false});
 
@@ -72,11 +80,11 @@ function fresh(){
   const fishFry=Object.fromEntries(Object.keys(FISH_SPECIES).map(id=>[fishFryItemId(id),id==='ro'?1:0]));
   const young=Object.fromEntries(Object.values(ANIMALS).map(type=>[type.item,0]));
   return {
-    money:60, seeds:{lua:3}, items:{...fishFry,...young,feed:2,fert:6,spray:3}, crops:{},
+    money:60, seeds:{lua:3}, items:{...fishFry,...young,feed:2,fert:6,spray:3,energyDrink:0,frogNet:0,frog:0}, crops:{},
     fish:0, egg:0, goatMilk:0, wild:0, caLinh:0, guava:0, guavaReadyAt:0, clock:0, en:100, store:{},
     deliveries:{day:0,ids:[]}, pumpOwned:false, angling:freshAngling(),
     upgrades, guardDog:false, arcade:{}, homeMealDay:0, neighborTrades:{}, deliveryOrder:null, homeSale:null, rideBooking:null, duckReleaseDay:0,
-    boating:false,boatOwned:false,marketSeed:Math.floor(Math.random()*0x100000000),marketAnnouncedDay:0,weather:{rain:0,cooldown:50},
+    boating:false,boatOwned:false,boatRented:false,marketSeed:Math.floor(Math.random()*0x100000000),marketAnnouncedDay:0,weather:{rain:0,cooldown:50},
     farmXp:0,farmhand:null,planter:null,planterPlan:loadPlanterPlan(),renewals:[],
     plots:Array.from({length:activeFarmBeds({upgrades}).at(-1).end}, emptyPlot), pond:[],
     farmedFish:Object.fromEntries(Object.keys(FISH_SPECIES).map(id=>[id,0])),coop:{ch:[],eggs:0,nextTag:1},
@@ -98,6 +106,9 @@ function load(){
       f:Number.isFinite(fish.f)?Math.max(0,fish.f):0,
     })):[];
     state.items = {...defaults.items,fert:0,spray:0,...saved.items};
+    state.items.energyDrink=Number.isSafeInteger(state.items.energyDrink)&&state.items.energyDrink>0?state.items.energyDrink:0;
+    state.items.frogNet=state.items.frogNet===1?1:0;
+    state.items.frog=Number.isSafeInteger(state.items.frog)&&state.items.frog>0?state.items.frog:0;
     for(const id of Object.keys(FISH_SPECIES)){
       const key=fishFryItemId(id),count=state.items[key];
       state.items[key]=Number.isSafeInteger(count)&&count>0?count:0;
@@ -111,6 +122,7 @@ function load(){
     state.guardDog=saved.guardDog===true;
     state.plots=Array.from({length:activeFarmBeds(state).at(-1).end},(_,i)=>loadPlot(saved.plots[i]));
     state.boatOwned=saved.boatOwned===true;
+    state.boatRented=saved.boatRented===true&&!state.boatOwned;
     state.marketSeed=Number.isInteger(saved.marketSeed)&&saved.marketSeed>=0&&saved.marketSeed<=0xffffffff?
       saved.marketSeed:(Math.trunc(state.clock*1000)^2049491257)>>>0;
     state.marketAnnouncedDay=Number.isSafeInteger(saved.marketAnnouncedDay)&&saved.marketAnnouncedDay===gameDay(state.clock)?saved.marketAnnouncedDay:0;
@@ -134,6 +146,7 @@ function load(){
     delete state.rideStop;
     state.arcade=loadArcade(saved.arcade);
     state.boating=saved.boating===true;
+    state.boatTrip=state.boating&&!state.boatOwned?loadBoatTrip(saved.boatTrip):null;
     state.weather={
       rain:Number.isFinite(saved.weather?.rain)?Math.max(0,saved.weather.rain):0,
       cooldown:Number.isFinite(saved.weather?.cooldown)?Math.max(0,saved.weather.cooldown):50,
@@ -147,12 +160,14 @@ function load(){
 }
 function save(){
   if (!started) return false;
-  const position = scene ? sceneDoor() : P;
+  const position = scene ? sceneDoor() : restingBench
+    ? {x:P.x,y:restingBench.y+restingBench.h+12} : P;
   S.rideBooking=saveRide();
   S.rideReturns=saveRideReturns();
   S.pp = [position.x, position.y, C.x, C.y];
   S.clock = t;
   S.boating=boating;
+  S.boatTrip=saveBoatTrip();
   S.weather={rain:Math.max(0,rain),cooldown:Math.max(0,rainCd)};
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(S));
@@ -165,7 +180,7 @@ function save(){
 const say=t=>$("msg").textContent=t;
 let S=load(), saveAvailable=Boolean(S);
 S ??= fresh();
-let sel="lua",tool="seed",open=false,tg=null,t=S.clock,last=performance.now(),lastSave=0,lastHint="",rain=0,rainCd=50,fish=null,fx=[],camX=0,camY=0,pull=false,C={...CART_HOME},stepT=0,started=false,paused=false,curShop=SHOPS[0],dest=-1,fade=0,scene=null;
+let sel="lua",tool="seed",open=false,tg=null,t=S.clock,last=performance.now(),lastSave=0,lastHint="",rain=0,rainCd=50,fish=null,fx=[],camX=0,camY=0,pull=false,C={...CART_HOME},stepT=0,mountainStaminaTimer=0,started=false,paused=false,curShop=SHOPS[0],dest=-1,fade=0,scene=null,restingBench=null,lastBenchRest=-Infinity;
 const P={x:8*T,y:7.6*T,d:"d",m:0},K={};
 
 /* ---- audio ---- */
@@ -223,6 +238,7 @@ const MAP={arrowleft:"l",a:"l",arrowright:"r",d:"r",arrowup:"u",w:"u",arrowdown:
 function clearMovement(){Object.keys(K).forEach(k=>K[k]=0)}
 function cycleDestination(){
   if (!started || paused || open || taxiTrip) return;
+  if (isRentedBoat()) return openBoatCharter();
   do{
     dest = (dest + 2) % (DEST.length + 1) - 1;
   }while(dest>=0&&(DEST[dest]===RIDE_MEETING||Boolean(DEST[dest].boatOnly)!==boating||DEST[dest].seasonal&&!isFloodSeason()||DEST[dest].marketOnly&&!marketIsOpen()));
@@ -264,15 +280,21 @@ document.querySelectorAll(".pad button").forEach(b=>{const k=b.dataset.k;
   b.addEventListener("pointerdown",e=>{e.preventDefault();K[k]=1});
   ["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,()=>K[k]=0))});
 $("act").onclick=act;
+$("buyMountainDrink").onclick=buyMountainDrink;
+$("closeMountainShop").onclick=closeShop;
+$("closeDockFood").onclick=closeShop;
+$("closeSeafood").onclick=closeShop;
+$("seafoodSellAll").onclick=()=>sellAllSeafood();
 $("touchGuide").onclick=cycleDestination;
 $("touchDrop").onclick=dropCart;
 $("gearBtn").onclick=openTackle;
 $("closeTackle").onclick=()=>atTackleShop()?leaveShop():closeShop();
-$("hireBoat").onclick=hireBoat;
+$("hireBoat").onclick=()=>hireBoat();
 $("buyBoat").onclick=buyBoat;
 $("marketGuide").onclick=guideToMarket;
 $("marketSellAll").onclick=()=>sellAtMarket();
 $("closeBoat").onclick=closeShop;
+$("changeBoatStop").onclick=openBoatCharter;
 $("returnBoat").onclick=returnBoat;
 $("closeRealty").onclick=leaveShop;
 for(const key of ['planterSeed','planter_empty','planter_animals','planter_fish'])$(key).onchange=updatePlanterPlan;
@@ -293,7 +315,7 @@ $("deliverPay").onclick=placeDeliveryOrder;
 $("deliveryAdd").onclick=addDeliveryItem;
 $("phoneBuy").onclick=()=>showPhoneMode('buy');
 $("phoneSell").onclick=()=>showPhoneMode('sell');
-$("homeBuyer").onchange=renderHomeSale;
+$("homeSaleSelectAll").onclick=selectAllHomeSale;
 $("homeSaleConfirm").onclick=placeHomeSale;
 $("rideGuide").onclick=openRideDesk;
 $("ridePay").onclick=payRide;
@@ -324,7 +346,6 @@ const cartNear=point=>Math.hypot(C.x-point.x,C.y-point.y)<120;
 
 function blockedOutside(x,y,allowGate=false){
   if(x-6<0||x+6>GW*T||y-6<0||y>GH*T)return true;
-  if(isFloodSeason()&&overlapsActor(x,y,FLOOD_PLAIN))return true;
   if(overlapsActor(x,y,farmPond()))return true;
   if(!allowGate&&gateSwing<.83&&overlapsActor(x,y,FARM_GATE_SOLID))return true;
   if(farmFence().some(({solid})=>overlapsActor(x,y,solid)))return true;
@@ -335,14 +356,10 @@ function blocked(x,y){
   return boating?boatBlocked(x,y):blockedOutside(x,y);
 }
 
-function settleFlood(){
-  if(!isFloodSeason())return;
-  if(!scene&&overlapsActor(P.x,P.y,FLOOD_PLAIN))unstick();
-  if(overlapsActor(C.x,C.y,FLOOD_PLAIN)){unstick(C);pull=false}
-}
 function target(){if(scene)return targetIn();
   if(taxiTrip)return null;
   if(boating)return boatTarget();
+  if(restingBench)return {k:'parkBench',s:restingBench};
   if(atDeliveryGate()){
     if(deliveryReady())return {k:'deliveryHandoff',s:DELIVERY_GATE};
     if(homeSaleReady())return {k:'saleHandoff',s:DELIVERY_GATE};
@@ -376,21 +393,50 @@ function target(){if(scene)return targetIn();
     d = Math.hypot(P.x-spot.x, P.y-spot.y);
     if (d < 25 && d < bd) { bd = d; best = {k:'fishing',s:spot}; }
   }
+  const frog=nearbyLotusFrog(P.x,P.y);
+  if(frog&&(S.items.frogNet||frog.distance<24)){
+    if(S.items.frogNet||frog.distance<bd){bd=frog.distance;best={k:'lotusFrog',s:frog.frog}}
+  }
+  d=Math.hypot(P.x-MOUNTAIN_KIOSK.x,P.y-MOUNTAIN_KIOSK.y);
+  if(d<34&&d<bd){bd=d;best={k:'mountainKiosk',s:MOUNTAIN_KIOSK}}
+  d=Math.hypot(P.x-DOCK_FOOD_VENDOR.x,P.y-DOCK_FOOD_VENDOR.y);
+  if(d<44&&d<bd){bd=d;best={k:'dockFood',s:DOCK_FOOD_VENDOR}}
+  d=Math.hypot(P.x-SEAFOOD_VENDOR.x,P.y-SEAFOOD_VENDOR.y);
+  if(d<46&&d<bd){bd=d;best={k:'seafood',s:SEAFOOD_VENDOR}}
+  d=Math.hypot(P.x-MOUNTAIN_GATE.x,P.y-MOUNTAIN_GATE.y);
+  if(d<38&&d<bd){bd=d;best={k:'mountainGate',s:MOUNTAIN_GATE}}
   d = Math.hypot(P.x-ORCHARD.x, P.y-ORCHARD.y);
   if (d < 26 && d < bd) best = {k:'orchard',s:ORCHARD};
+  for(let i=0;i<PARK_BENCHES.length;i++){
+    if(PARK_SEATED_VISITORS.some(visitor=>visitor.bench===i))continue;
+    const bench=PARK_BENCHES[i],x=bench.x+bench.w/2,y=bench.y+bench.h+12;
+    d=Math.hypot(P.x-x,P.y-y);
+    if(d<38&&d<bd){bd=d;best={k:'parkBench',s:bench}}
+  }
   return best||(!S.deliveryOrder&&!S.homeSale&&nearRideStop(pickup)?{k:'courierRide',s:pickup.drop}:null);
 }
 function update(dt){
   expireRidePickup();
   const riding=Boolean(taxiTrip);
   updateFarmGate(dt);
-  settleFlood();
   const traffic=scene||boating||riding?[]:roadVehicles();
-  if(!open&&!riding){
+  if(restingBench&&(K.r||K.l||K.d||K.u)){
+    const bench=restingBench;
+    restingBench=null;P.y=bench.y+bench.h+12;
+    say('Bạn đứng dậy khỏi ghế công viên.');
+  }
+  if(!open&&!riding&&!restingBench){
     let dx=(K.r?1:0)-(K.l?1:0),dy=(K.d?1:0)-(K.u?1:0);
-    if(dx||dy){const n=Math.hypot(dx,dy),s=(boating?BOAT_SPEED:110)*dt/n;
-      if(!blocked(P.x+dx*s,P.y)&&!playerBlockedByVehicle(P.x+dx*s,P.y,traffic))P.x+=dx*s;
-      if(!blocked(P.x,P.y+dy*s)&&!playerBlockedByVehicle(P.x,P.y+dy*s,traffic))P.y+=dy*s;
+    if(isRentedBoat()){
+      if((dx||dy)&&!boatTrip&&!fish&&t-lastBoatSteerHint>3){
+        lastBoatSteerHint=t;
+        say('Ghe thuê có bác lái đò chèo. Dùng "Đổi điểm ghe" hoặc "Về bến" ở thanh công cụ.');
+      }
+      updateBoatTrip(dt);
+    }else if(dx||dy){const n=Math.hypot(dx,dy),s=(boating?BOAT_SPEED:110)*dt/n;
+      const nx=P.x+dx*s,ny=P.y+dy*s;
+      if(!blocked(nx,P.y)&&(boating?!boatHitsNpc(nx,P.y):!playerBlockedByVehicle(nx,P.y,traffic)))P.x=nx;
+      if(!blocked(P.x,ny)&&(boating?!boatHitsNpc(P.x,ny):!playerBlockedByVehicle(P.x,ny,traffic)))P.y=ny;
       P.d=Math.abs(dx)>=Math.abs(dy)?(dx>0?"r":"l"):(dy>0?"d":"u");P.m+=dt;stepT-=dt;
       if(stepT<=0){stepT=boating?.85:.3;sfx(boating?'water':'step')}}
     else P.m=0;
@@ -408,8 +454,14 @@ function update(dt){
       if(Math.hypot(P.x-C.x,P.y-C.y)>68){pull=false;say('Xe hàng vướng lối. Quay lại móc xe để kéo tiếp.')}
     }
   }
-  if(!riding&&(blocked(P.x,P.y)||playerBlockedByVehicle(P.x,P.y,traffic)))unstick();
-  updateRideDispatch();updateTraffic(dt);moveWithShipper();
+  if(!riding&&!restingBench&&(blocked(P.x,P.y)||playerBlockedByVehicle(P.x,P.y,traffic)))unstick();
+  updateRideDispatch();updateTraffic(dt);updateBoatTraffic(dt);updateParkVisitors(dt);moveWithShipper();
+  if(scene==='mountain'&&(K.r||K.l||K.d||K.u)){
+    mountainStaminaTimer+=dt;
+    if(mountainStaminaTimer>=.5){mountainStaminaTimer-=.5;S.en=Math.max(0,(S.en??100)-1.5)}
+  }else mountainStaminaTimer=0;
+  if(scene==='mountain')updateMountainWildAnimals(dt);
+  updateLotusFrogs();
   fade=Math.max(0,fade-dt*.7);S.en=Math.min(100,(S.en==null?100:S.en)+dt*.6);
   tg=target();
   tickFishing(dt,tg?.s);
@@ -419,7 +471,12 @@ function update(dt){
 function act(){
   if(open||paused||!started||taxiTrip)return;
   const g=target();
-  if(!g)return say(boating?'Lái ghe đến phao ngư trường rồi thả câu.':'Đi tới ô đất, cửa hàng hoặc ao cá rồi bấm hành động.');
+  if(!g){
+    if(isRentedBoat())return boatTrip?say('Bác lái đò đang chèo đưa bạn tới '+boatTrip.label.toLowerCase()+'.'):openBoatCharter();
+    return say(boating?'Lái ghe đến phao ngư trường rồi thả câu.':'Đi tới ô đất, cửa hàng hoặc ao cá rồi bấm hành động.');
+  }
+  if(g.k==='parkBench')return toggleParkBench(g.s);
+  if(g.k==='lotusFrog')return catchLotusFrog(g.s);
   if(g.k==="shop"){curShop=g.s;enter('merchant');return talkMerchant()}
   if(g.k==="counter")return talkMerchant();
   if(g.k==='arcade'){enter('arcade');return openArcade()}
@@ -444,6 +501,14 @@ function act(){
   }
   if(g.k==='barnPen')return openLivestock(g.s.id);
   if(g.k==='duckPen')return openLivestock('vit');
+  if(g.k==='mountainGate')return enter('mountain');
+  if(g.k==='mountainKiosk')return openMountainShop();
+  if(g.k==='dockFood')return openDockFoodShop();
+  if(g.k==='seafood')return openSeafoodShop();
+  if(g.k==='mountainStation'){
+    const altitude=g.s.altitude;
+    leave();say('Cáp treo đưa bạn từ độ cao '+altitude+'% xuống chân núi.');hud();save();return;
+  }
   if(g.k==='home'||g.k==='wh')return enter(g.k);
   if(g.k==='exit')return leave();
   if(g.k==='bed')return openHome('rest');
@@ -476,6 +541,24 @@ function act(){
   }else say(hintTxt(g));
   hud();save();
 }
+
+function toggleParkBench(bench){
+  if(restingBench){
+    const seat=restingBench;
+    restingBench=null;
+    P.x=seat.x+seat.w/2;P.y=seat.y+seat.h+12;P.d='d';P.m=0;
+    sfx('step');say('Bạn đứng dậy khỏi ghế công viên.');save();return;
+  }
+  restingBench=bench;
+  P.x=bench.x+bench.w/2;P.y=bench.y+8;P.d='u';P.m=0;
+  const before=S.en??100;
+  if(t-lastBenchRest>=30){
+    S.en=Math.min(100,before+20);lastBenchRest=t;
+    say('Bạn ngồi nghỉ và hồi '+Math.round(S.en-before)+' thể lực. Bấm E hoặc di chuyển để đứng dậy.');
+  }else say('Bạn ngồi nghỉ trên ghế công viên. Bấm E hoặc di chuyển để đứng dậy.');
+  sfx('bell');hud();save();
+}
+
 function pondAct(pond){
   if(fish?.spot===pond)return fishAct(pond);
   const f=S.pond,i=f.findIndex(x=>x.p>=FRY.time);
@@ -496,6 +579,60 @@ function pondAct(pond){
   else return fishAct(pond);
   hud();save();
 }
+function resetLotusFrogs(){
+  for(const frog of LOTUS_FROGS){
+    frog.caughtUntil=0;frog.state='idle';frog.alertAt=0;
+    frog.jumpStart=0;frog.hiddenUntil=0;frog.splashAt=-9;
+  }
+}
+function updateLotusFrogs(){
+  const pondCx=LOTUS_POND.x+LOTUS_POND.w/2,pondCy=LOTUS_POND.y+LOTUS_POND.h/2;
+  for(const frog of LOTUS_FROGS){
+    if(frog.caughtUntil>t){frog.state='idle';continue}
+    const rest=lotusFrogRestSpot(frog);
+    const dist=scene||boating?Infinity:Math.hypot(P.x-rest.x,P.y-rest.y);
+    if(frog.state==='idle'){
+      if(dist<=78){
+        frog.state='alert';frog.alertAt=t;
+        frog.jumpDelay=frog.pad===undefined?.58:.68;
+      }
+    }else if(frog.state==='alert'){
+      if(dist>105){
+        frog.state='idle';
+      }else if(t-frog.alertAt>=frog.jumpDelay){
+        const vx=pondCx-rest.x,vy=pondCy-rest.y,len=Math.hypot(vx,vy)||1,jumpDist=64;
+        frog.state='jumping';frog.jumpStart=t;frog.jumpDuration=.42;
+        frog.fromX=rest.x;frog.fromY=rest.y;
+        frog.toX=Math.min(LOTUS_POND.x+LOTUS_POND.w-28,Math.max(LOTUS_POND.x+28,rest.x+vx/len*jumpDist));
+        frog.toY=Math.min(LOTUS_POND.y+LOTUS_POND.h-24,Math.max(LOTUS_POND.y+24,rest.y+vy/len*jumpDist));
+      }
+    }else if(frog.state==='jumping'){
+      if(t-frog.jumpStart>=frog.jumpDuration){
+        frog.state='hidden';frog.hiddenUntil=t+11;
+        frog.splashAt=t;frog.splashX=frog.toX;frog.splashY=frog.toY;
+        if(!scene&&Math.hypot(P.x-frog.toX,P.y-frog.toY)<220)sfx('water');
+        if(!scene&&!open&&Math.hypot(P.x-frog.toX,P.y-frog.toY)<125){
+          say('Ếch giật mình nhảy xuống hồ trốn rồi! Hãy lại gần thật nhanh và bấm E trước khi nó nhảy.');
+        }
+      }
+    }else if(frog.state==='hidden'){
+      if(t>=frog.hiddenUntil&&(dist>78||t>=frog.hiddenUntil+6)){
+        frog.state='idle';frog.splashAt=t;frog.splashX=rest.x;frog.splashY=rest.y;
+      }
+    }
+  }
+}
+function catchLotusFrog(frog){
+  if(!LOTUS_FROGS.includes(frog)||frog.caughtUntil>t)return;
+  if(!S.items.frogNet)return say('Muốn bắt ếch cần mua vợt ở quầy đồ câu.');
+  if(nearbyLotusFrog(P.x,P.y)?.frog!==frog)return say('Ếch đã nhảy xuống hồ trốn mất rồi!');
+  frog.state='idle';frog.alertAt=0;frog.splashAt=-9;
+  frog.caughtUntil=t+45;
+  S.items.frog=(S.items.frog||0)+1;
+  pop('🐸 +1');
+  say('Bắt được một con ếch nhỏ. Bạn đang có '+S.items.frog+' con.');
+  hud();save();
+}
 function hintTxt(g){
   if(taxiTrip){
     const yielding=taxiTrip.at>0&&taxiTrip.braking&&taxiTrip.speed<2;
@@ -506,7 +643,18 @@ function hintTxt(g){
     const left=Math.max(0,Math.ceil(taxiTrip.pickupDeadline-t));
     return message+' · Còn '+left+' giây chờ';
   }
-  if(!g)return boating?"G: chọn ngư trường · Về bến để trả ghe":scene?"Đi xuống phía cửa rồi bấm E để ra ngoài":pull?"Đang kéo xe hàng · Q để thả xe":"";
+  if(!g){
+    if(isRentedBoat())return boatTrip?'🛶 Bác lái đò đang chèo đến '+boatTrip.label.toLowerCase()+'...':'[E] / G: nhờ bác lái đò chèo đi · Về bến để trả ghe';
+    return boating?"G: chọn ngư trường · Về bến để trả ghe":scene==='mountain'?"Đi theo lối mòn; cáp treo ở các trạm sẽ đưa bạn xuống chân núi.":scene?"Đi xuống phía cửa rồi bấm E để ra ngoài":pull?"Đang kéo xe hàng · Q để thả xe":"";
+  }
+  if(g.k==='parkBench')return restingBench?'[E] Đứng dậy · di chuyển để rời ghế':'[E] Ngồi nghỉ trên ghế công viên';
+  if(g.k==='lotusFrog')return S.items.frogNet?'[E] Dùng vợt bắt ếch':'Ếch đầm sen · Mua vợt ở quầy đồ câu';
+  if(g.k==='exit')return scene==='mountain'?'[E] Xuống chân núi':'[E] Ra ngoài';
+  if(g.k==='mountainGate')return '[E] Đi lên Núi Mây';
+  if(g.k==='mountainKiosk')return '[E] Mua nước tăng lực · 30đ';
+  if(g.k==='dockFood')return '[E] Mua đồ ăn vặt hồi thể lực';
+  if(g.k==='seafood')return '[E] Mua bán thủy sản';
+  if(g.k==='mountainStation')return '[E] Đi cáp treo xuống chân núi · '+g.s.altitude+'%';
   if(g.k==='arcade')return '[E] Vào trung tâm giải trí';
   if(g.k==='arcadeDesk')return '[E] Chọn trò chơi';
   if(g.k==='bed')return '[E] Nghỉ ngơi trên giường';
@@ -547,11 +695,143 @@ function hintTxt(g){
   return 'Cây đang lớn · '+Math.floor(100*p.p/CROPS[p.c].time)+'%';
 }
 
+function openMountainShop(){
+  if(open||paused||!started)return;
+  open=true;clearMovement();$('mountainShop').hidden=false;renderMountainShop();
+}
+function renderMountainShop(){
+  $('mountainShopInfo').textContent='Thể lực '+Math.round(S.en??100)+'/100 · Nước đang có: '+(S.items.energyDrink||0)+' chai · Mỗi chai hồi '+MOUNTAIN_DRINK_ENERGY+' thể lực.';
+  $('buyMountainDrink').disabled=S.money<MOUNTAIN_DRINK_PRICE;
+}
+function buyMountainDrink(){
+  if(!open||S.money<MOUNTAIN_DRINK_PRICE)return;
+  S.money-=MOUNTAIN_DRINK_PRICE;S.items.energyDrink=(S.items.energyDrink||0)+1;
+  sfx('buy');say('Đã mua 1 chai nước tăng lực. Hãy dùng nút 🥤 trong lúc leo núi.');
+  renderMountainShop();hud();save();
+}
+function drinkMountainEnergy(){
+  if(!started||paused||open||scene!=='mountain'||!(S.items.energyDrink>0))return;
+  if((S.en??100)>=100)return say('Thể lực đã đầy, hãy giữ chai nước lại.');
+  const before=S.en??100;
+  S.items.energyDrink--;S.en=Math.min(100,before+MOUNTAIN_DRINK_ENERGY);
+  sfx('water');say('Bạn uống nước tăng lực và hồi '+Math.round(S.en-before)+' thể lực.');
+  pop('⚡ +'+Math.round(S.en-before));hud();save();
+}
+function openDockFoodShop(){
+  if(open||paused||!started)return;
+  open=true;clearMovement();sfx('bell');
+  $('dockFoodLine').textContent='Mời bạn ghé quầy! Chọn món ăn vặt để hồi thể lực nhé.';
+  $('dockFoodShop').hidden=false;
+  renderDockFoodShop();
+}
+function renderDockFoodShop(){
+  const en=Math.round(S.en??100),list=$('dockFoodRows');
+  dockFoodEnergyStamp=en;
+  $('dockFoodInfo').textContent='⚡ Thể lực '+en+'/100 · 💰 '+S.money+'đ'+(en>=100?' · Thể lực đang đầy!':'');
+  list.replaceChildren();
+  for(const snack of DOCK_FOOD_MENU){
+    const full=en>=100,poor=S.money<snack.price;
+    const label=full?'Đầy ⚡':snack.price+'đ';
+    row(list,snack.name,snack.desc,label,full||poor,()=>buyDockFood(snack));
+  }
+}
+function buyDockFood(snack){
+  if(!open||paused||$('dockFoodShop').hidden||S.money<snack.price||(S.en??100)>=100)return;
+  const before=S.en??100;
+  S.money-=snack.price;
+  S.en=Math.min(100,before+snack.energy);
+  const gained=Math.max(1,Math.round(S.en-before));
+  const title=snack.name.replace(/\s*\([^)]*\)\s*/,'');
+  sfx('coin');pop('⚡ +'+gained);
+  $('dockFoodLine').textContent='Ngon tuyệt! Bạn vừa ăn '+title+' và hồi '+gained+' thể lực.';
+  say('Thưởng thức '+title+' tại quầy ăn bến sông, hồi '+gained+' thể lực.');
+  renderDockFoodShop();hud();save();
+}
+const FROG_PRICE=45;
+function seafoodSellOffers(){
+  const offers=[];
+  const add=(name,price,count,takeOne,takeAll)=>{
+    if(count<=0)return;
+    offers.push({name,price,count,takeOne,takeAll});
+  };
+  add('🐸 Ếch đồng',FROG_PRICE,S.items.frog||0,()=>S.items.frog--,()=>S.items.frog=0);
+  add('🐠 Cá',FRY.price,S.fish,()=>S.fish--,()=>S.fish=0);
+  add('🐡 Cá câu',22,S.wild,()=>S.wild--,()=>S.wild=0);
+  for(const [id,species] of Object.entries(FISH_SPECIES)){
+    const caught=fishCount(id);
+    add(species.icon+' '+species.name,species.price,caught,
+      ()=>setFishCount(id,fishCount(id)-1),()=>setFishCount(id,0));
+    const farmed=S.farmedFish[id]||0;
+    add(species.icon+' '+species.name+' nuôi',species.price,farmed,
+      ()=>S.farmedFish[id]--,()=>S.farmedFish[id]=0);
+  }
+  return offers;
+}
+function openSeafoodShop(){
+  if(open||paused||!started)return;
+  open=true;clearMovement();sfx('bell');
+  $('seafoodLine').textContent='Cân cá tươi, ếch đồng giá cao và bán đủ loại cá giống thả ao!';
+  $('seafoodShop').hidden=false;
+  renderSeafoodShop();
+}
+function renderSeafoodShop(){
+  const sellList=$('seafoodSellRows'),buyList=$('seafoodBuyRows');
+  const offers=seafoodSellOffers();
+  const total=offers.reduce((sum,o)=>sum+o.price*o.count,0);
+  $('seafoodInfo').textContent='💰 Tiền: '+S.money+'đ · 🐟 Thủy sản đang mang: '+offers.reduce((sum,o)=>sum+o.count,0)+' con';
+  $('seafoodSellAll').textContent='Bán hết thủy sản · '+total+'đ';
+  $('seafoodSellAll').disabled=!offers.length;
+  sellList.replaceChildren();
+  if(!offers.length){
+    const empty=document.createElement('small');
+    empty.textContent='Bạn chưa mang cá hoặc ếch nào. Hãy câu cá hoặc bắt ếch ở Đầm Sen nhé!';
+    sellList.appendChild(empty);
+  }else{
+    for(const offer of offers){
+      row(sellList,offer.name+' ×'+offer.count,offer.price+'đ mỗi con','Bán 1',false,()=>{
+        if($('seafoodShop').hidden)return;
+        offer.takeOne();S.money+=offer.price;sfx('coin');
+        $('seafoodLine').textContent='Đã cân '+offer.name+' với giá '+offer.price+'đ!';
+        renderSeafoodShop();hud();save();
+      });
+    }
+  }
+  buyList.replaceChildren();
+  row(buyList,'🍚 Thức ăn cá','Đủ '+FED+' giây cho cả ao · Hiện có ×'+S.items.feed,FEED+'đ',S.money<FEED,()=>{
+    if($('seafoodShop').hidden||S.money<FEED)return;
+    S.money-=FEED;S.items.feed++;sfx('coin');
+    $('seafoodLine').textContent='Đã mua 1 túi thức ăn cá.';
+    renderSeafoodShop();hud();save();
+  });
+  for(const [id,species] of Object.entries(FISH_SPECIES)){
+    const key=fishFryItemId(id),owned=S.items[key]||0;
+    row(buyList,species.icon+' '+species.name+' giống','Thả ao nuôi lớn · Hiện có ×'+owned,species.fryPrice+'đ',S.money<species.fryPrice,()=>{
+      if($('seafoodShop').hidden||S.money<species.fryPrice)return;
+      S.money-=species.fryPrice;S.items[key]=owned+1;sfx('coin');
+      $('seafoodLine').textContent='Đã mua 1 con '+species.name.toLowerCase()+' giống.';
+      renderSeafoodShop();hud();save();
+    });
+  }
+}
+function sellAllSeafood(){
+  if($('seafoodShop').hidden)return;
+  const offers=seafoodSellOffers();
+  if(!offers.length)return;
+  let total=0;
+  for(const offer of offers){total+=offer.price*offer.count;offer.takeAll()}
+  S.money+=total;sfx('coin');
+  $('seafoodLine').textContent='Cân gọn lô thủy sản, thu về '+total+'đ tươi rói!';
+  say('Bán thủy sản tại bến sông được '+total+'đ.');
+  renderSeafoodShop();hud();save();
+}
+
 /* ---- UI ---- */
 function hud(){
   refreshDeliveryStatus();
   refreshFarmStatus();
   $("returnBoat").hidden=!boating;
+  $("returnBoat").textContent=isRentedBoat()?'Về bến trả ghe':'Về bến';
+  $("changeBoatStop").hidden=!isRentedBoat()||Boolean(boatTrip);
   $("realtyGuide").hidden=boating;
   $("arcadeGuide").hidden=boating;
   $("rideGuide").hidden=boating;
@@ -567,6 +847,12 @@ function hud(){
     button.textContent=key+' '+icon+' '+name+' ×'+cropSupplyCount(item);
     button.onclick=()=>selectCropTool(item);hb.appendChild(button);
   }
+  if(scene==='mountain'&&S.items.energyDrink>0){
+    const drink=document.createElement('button');
+    drink.className='b';drink.type='button';drink.textContent='🥤 ×'+S.items.energyDrink;
+    drink.title='Uống nước tăng lực, hồi '+MOUNTAIN_DRINK_ENERGY+' thể lực';
+    drink.onclick=drinkMountainEnergy;hb.appendChild(drink);
+  }
   const c=KEYS.filter(k=>S.crops[k]>0).map(k=>CROPS[k].e+S.crops[k]).join(" ");
   const frySummary=Object.keys(FISH_SPECIES).filter(id=>S.items[fishFryItemId(id)]>0)
     .map(id=>FISH_SPECIES[id].name+' ×'+S.items[fishFryItemId(id)]).join(', ')||'trống';
@@ -575,8 +861,11 @@ function hud(){
   for(const [id,count] of Object.entries(S.farmedFish)){
     if(count)$("inv").textContent+=' · '+FISH_SPECIES[id].name+' nuôi ×'+count;
   }
+  if(S.items.frog)$("inv").textContent+=' · 🐸 Ếch đồng ×'+S.items.frog;
+  if(S.items.frogNet)$("inv").textContent+=' · 🥅 Vợt bắt ếch';
   if(S.guava)$("inv").textContent+=" · Ổi ×"+S.guava;
   if(S.caLinh)$("inv").textContent+=" · Cá linh ×"+S.caLinh;
+  if(S.items.energyDrink)$("inv").textContent+=" · 🥤 Nước tăng lực ×"+S.items.energyDrink;
   for(const [id,count] of Object.entries(S.angling.catches)){
     if(count&&id!=='linh')$("inv").textContent+=' · '+FISH_SPECIES[id].name+' ×'+count;
   }
@@ -665,10 +954,10 @@ function renderShop(){
 }
 function closeShop(){
   if(!open)return;
-  open=false;townPanel=null;shopQuote=null;homeUse=null;talkingNeighbor=null;livestockPen=null;rideQuote=null;
+  open=false;townPanel=null;shopQuote=null;homeUse=null;talkingNeighbor=null;livestockPen=null;rideQuote=null;boatCharterMode=false;
   resetArcadeView();
   renewalWorker=null;
-  for(const id of ['shop','ck','wh','home','delivery','ride','neighbor','town','pump','tackle','boatRental','realty','checkout','arcade','livestock','workerRenewal'])$(id).hidden=true;
+  for(const id of ['shop','ck','wh','home','delivery','ride','neighbor','town','pump','mountainShop','dockFoodShop','seafoodShop','tackle','boatRental','realty','checkout','arcade','livestock','workerRenewal'])$(id).hidden=true;
   renderLivestockSales();
   clearMovement();hud();save();
 }
@@ -696,6 +985,7 @@ $('restartAccept').onclick=()=>{
 function pop(s,fishId){sfx(fishId||s.includes('🐡')?'fish':s.includes('💧')?'water':s.includes('🥚')?'egg':'harvest');fx.push({x:P.x,y:P.y-46,s,l:1.2,fishId})}
 const ITEMS=[...KEYS.map(k=>({id:'c'+k,t:CROPS[k].e+' '+CROPS[k].n,g:()=>S.crops[k]||0,s:v=>S.crops[k]=v})),
   {id:'guava',t:'Ổi',g:()=>S.guava,s:v=>S.guava=v},
+  {id:'frog',t:'🐸 Ếch đồng',g:()=>S.items.frog||0,s:v=>S.items.frog=v},
   ...Object.entries(FISH_SPECIES).map(([id,species])=>({
     id:fishItemId(id),fishId:id,t:species.icon+' '+species.name,g:()=>fishCount(id),s:value=>setFishCount(id,value),
   })),
@@ -784,11 +1074,17 @@ function grow(dt){
   }
   growLivestock(dt);
 }
-function skipTime(s){const report=advanceFarmTime(s);advanceShipmentWhileResting(s);settleFlood();return report}
+function skipTime(s){const report=advanceFarmTime(s);advanceShipmentWhileResting(s);return report}
 function spend(n){if(S.en==null)S.en=100;if(S.en<n){say('Bạn mệt quá rồi! Hãy vào nhà nghỉ ngơi.');return false}S.en-=n;return true}
 const SHOP_COUNTER={x:ROOM.x+174,y:ROOM.y+130,w:228,h:46};
 const SHOP_SHELVES=[{x:ROOM.x+26,y:ROOM.y+77,w:80,h:162},{x:ROOM.x+ROOM.w-106,y:ROOM.y+77,w:80,h:162}];
 function blockedIn(x,y){
+  if(scene==='mountain'){
+    if(x-6<16||x+6>MOUNTAIN_WORLD.width-16||y-6<16||y>MOUNTAIN_WORLD.height-16)return true;
+    return MOUNTAIN_TREE_SOLIDS.some(tree=>overlapsActor(x,y,tree))||
+      MOUNTAIN_CLIFFS.some(cliff=>overlapsActor(x,y,cliff))||
+      MOUNTAIN_PONDS.some(pond=>overlapsActor(x,y,pond))||mountainStreamBlocked(x,y);
+  }
   const R=ROOM;if(x-6<R.x+14||x+6>R.x+R.w-14||y-6<R.y+62||y>R.y+R.h)return true;
   if(scene==='merchant'||scene==='arcade')return overlapsActor(x,y,SHOP_COUNTER)||SHOP_SHELVES.some(shelf=>overlapsActor(x,y,shelf));
   const fixtures=scene==='home'?HOME_SOLID:scene==='wh'?WAREHOUSE_FIXTURES:Object.values(NEIGHBOR_FURNITURE);
@@ -806,6 +1102,15 @@ function nearFixture(rect){
 }
 
 function targetIn(){
+  if(scene==='mountain'){
+    let nearest=null,distance=44;
+    for(const station of MOUNTAIN_STATIONS){
+      const gap=Math.hypot(P.x-station.x,P.y-station.y);
+      if(gap<distance){distance=gap;nearest=station}
+    }
+    if(nearest)return {k:'mountainStation',s:nearest};
+    return P.y>=MOUNTAIN_WORLD.height-70&&Math.abs(P.x-MOUNTAIN_ENTRY.x)<80?{k:'exit'}:null;
+  }
   const R=ROOM;
   if(P.y>R.y+R.h-40&&Math.abs(P.x-(R.x+R.w/2))<50)return{k:'exit'};
   if(scene==='merchant'||scene==='arcade'){
@@ -834,16 +1139,21 @@ function targetIn(){
   });
   return near;
 }
-function sceneDoor(){return scene==='arcade'?ARCADE_HALL:scene==='merchant'?curShop:scene==='neighbor'?currentNeighborHome:scene==='home'?HOUSEP:WHP}
+function sceneDoor(){return scene==='mountain'?MOUNTAIN_GATE:scene==='arcade'?ARCADE_HALL:scene==='merchant'?curShop:scene==='neighbor'?currentNeighborHome:scene==='home'?HOUSEP:WHP}
 function enter(k){
   scene=k;pull=false;fish=null;
+  if(k==='mountain'){
+    P.x=MOUNTAIN_ENTRY.x;P.y=MOUNTAIN_ENTRY.y;P.d='u';P.m=0;mountainStaminaTimer=0;tg=target();fade=.35;sfx('clack');hud();
+    say('Bạn bắt đầu leo Núi Mây. Leo núi tiêu hao thể lực; dùng nước tăng lực hoặc đi cáp treo ở các trạm để xuống.');
+    return;
+  }
   const publicRoom=k==='merchant'||k==='arcade';
   P.x=ROOM.x+ROOM.w/2;P.y=publicRoom?SHOP_COUNTER.y+SHOP_COUNTER.h+29:ROOM.y+ROOM.h-22;
   P.d='u';P.m=0;tg=target();fade=publicRoom?.25:.8;sfx('clack');
   say(publicRoom?sceneDoor().n:k==='home'?'Đến bàn để ăn cơm, tới giường để nghỉ hoặc dùng điện thoại để mua bán.':
     k==='neighbor'?'Đến gần '+currentNeighborHome.name+' để trò chuyện.':'Đến từng chuồng bên trái để chăm vật nuôi. Các kệ và bàn kiểm kho ở bên phải.');
 }
-function leave(){const p=sceneDoor();scene=null;P.x=p.x;P.y=p.y;P.d='d';tg=target();fade=.6;sfx('clack');say('Bạn bước ra ngoài.')}
+function leave(){const p=sceneDoor();scene=null;mountainStaminaTimer=0;P.x=p.x;P.y=p.y;P.d='d';tg=target();fade=.6;sfx('clack');say('Bạn bước ra ngoài.');hud()}
 function unstick(actor=P){
   if(scene&&actor===P){P.x=ROOM.x+ROOM.w/2;P.y=ROOM.y+ROOM.h-22;return}
   if(boating&&actor===P){P.x=BOAT_MOOR.x;P.y=BOAT_MOOR.y;return}
@@ -871,6 +1181,7 @@ function frame(now){
     if(!$('livestockSales').hidden)renderLivestockSales();
   }
   if(!$("pump").hidden)renderPump();
+  if(!$("dockFoodShop").hidden&&Math.round(S.en??100)!==dockFoodEnergyStamp)renderDockFoodShop();
   if(!$("tackle").hidden)refreshFishConditions();
   if(!$("home").hidden)refreshHomeInfo();
   if(!$('livestock').hidden)renderLivestockPen();
@@ -905,16 +1216,24 @@ function startGame(nw){
   t=S.clock;
   rain=S.weather.rain;rainCd=S.weather.cooldown;
   pumpPulseUntil=0;farmhandTask=null;planterTask=null;renewalSeen.clear();watchEvent=null;deliveryDeparture=null;deliveryRoadActor=null;
-  deliveryDraft.length=0;homeSaleDraft.clear();rideFleetReset();pull=false;
+  restingBench=null;lastBenchRest=-Infinity;
+  deliveryDraft.length=0;homeSaleDraft.clear();rideFleetReset();clearTrafficControl();pull=false;
   [P.x,P.y,C.x,C.y]=S.pp||[8*T,7.6*T,CART_HOME.x,CART_HOME.y];
   boating=S.boating&&Boolean(S.pp)&&!boatBlocked(P.x,P.y);
+  if(!boating)S.boatRented=false;
+  boatTrip=boating&&isRentedBoat()?S.boatTrip||null:null;
+  lastBoatSteerHint=-Infinity;
+  initBoatTraffic();
   gateSwing=gateWantsOpen()?1:0;
   if(blocked(P.x,P.y))unstick();
   if(blockedOutside(C.x,C.y))unstick(C);
   restoreRide(S.rideBooking);
   if(Array.isArray(S.rideReturns))for(const returning of S.rideReturns.slice(0,5))restoreRide(returning);
   if(!taxiTrip&&!boating&&playerBlockedByVehicle(P.x,P.y))unstick();
-  pull=false;cartHeading=0;fish=null;dest=-1;fx=[];fade=0;P.d='d';P.m=0;tg=target();
+  pull=false;cartHeading=0;fish=null;dest=-1;fx=[];fade=0;P.d='d';P.m=0;resetLotusFrogs();tg=target();
+  if(boating&&isRentedBoat()&&!boatTrip&&!tg){
+    startBoatTrip(BOAT_MOOR,{label:'Phao về bến'});
+  }
   started=true;paused=false;$('menu').hidden=true;hud();
   say(nw?'Chào mừng đến nông trại miền Tây!':'Chào mừng bạn quay lại!');if(nw)save();
   const session=S;setTimeout(()=>{if(S===session&&started&&!paused&&ckCan())openCk()},500);
@@ -949,4 +1268,4 @@ function openCk(){if(open||taxiTrip||$('restartConfirm').open)return;open=true;r
 $('ckGo').onclick=()=>{if(!ckCan())return;const s=ckNext(),r=RW[(s-1)%7];S.ck={day:todayS(),streak:s};if(r.m)S.money+=r.m;if(r.s)S.seeds[r.s]=(S.seeds[r.s]||0)+r.n;sfx('coin');say('Điểm danh ngày '+s+': nhận '+rwTxt(r)+'!');renderCk();hud();save()};
 $('ckClose').onclick=closeShop;$('ckBtn').onclick=()=>{if(started&&!paused)openCk()};
 addEventListener('beforeunload',()=>save());
-initTraffic();hud();sndUi();showMenu('title');requestAnimationFrame(frame);
+initTraffic();initBoatTraffic();hud();sndUi();showMenu('title');requestAnimationFrame(frame);

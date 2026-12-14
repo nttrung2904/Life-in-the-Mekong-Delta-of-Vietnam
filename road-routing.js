@@ -1,13 +1,6 @@
 const RIDE_GRID=T/2;
 const RIDE_STEPS=[[RIDE_GRID,0],[-RIDE_GRID,0],[0,RIDE_GRID],[0,-RIDE_GRID]];
-const RIDE_LANES=[
-  {axis:'y',fixed:20.5,from:.5,to:GH-.5,heading:1},
-  {axis:'y',fixed:21.5,from:.5,to:GH-.5,heading:-1},
-  {axis:'x',fixed:6.5,from:20.5,to:GW-.5,heading:-1},
-  {axis:'x',fixed:7.5,from:20.5,to:GW-.5,heading:1},
-  {axis:'x',fixed:18.5,from:.5,to:GW-.5,heading:-1},
-  {axis:'x',fixed:19.5,from:.5,to:GW-.5,heading:1},
-];
+const RIDE_LANES=ONE_WAY_ROAD_LANES;
 const rideGridWidth=GW*2,rideGridHeight=GH*2,roadGridCells=rideGridWidth*rideGridHeight;
 let roadTopologyKey='',roadTopology;
 const rideCell=({x,y})=>y/RIDE_GRID*rideGridWidth+x/RIDE_GRID;

@@ -1,7 +1,7 @@
 const FARMHAND_FEE=450,FARMHAND_MONTH=MONTH_DAYS,FARMHAND_VISIT=2.5;
 const FARMHAND_WORK_TIME=1,FARMHAND_LEAVE_TIME=2.3;
 const WORKER_ROLES={
-  farmhand:{name:'Người chăm nông trại',fee:FARMHAND_FEE,activity:'Tưới, bón phân, xịt thuốc, thu hoạch và chăm vật nuôi',rows:'farmhandRows'},
+  farmhand:{name:'Người chăm nông trại',fee:FARMHAND_FEE,activity:'Tưới, bón phân, xịt thuốc, thu hoạch, chăm vật nuôi và thu sản phẩm',rows:'farmhandRows'},
   planter:{name:'Người gieo và thả giống',fee:360,activity:'Gieo hạt, đưa con giống vào chuồng và thả cá giống',rows:'planterRows'},
 };
 let farmhandOfferStamp='',farmhandTask=null,planterTask=null,renewalWorker=null;
@@ -74,15 +74,16 @@ function visitFarmhand(){
   });
   const soilPrepared=preparePlantingBeds(plantingBeds());
   const fed=feedLivestockPens(pensDueForMeal(),true),wateredAnimals=waterLivestock(barnAnimals());
+  const collected=collectLivestockProducts();
   S.farmhand.nextAt=t+FARMHAND_VISIT;
   const tended=fertilized+sprayed,plotIndex=[harvestIndex,treatmentIndex,waterIndex].find(index=>index>=0)??-1;
-  if(harvested||tended||!soilPrepared&&(plotIndex>=0||fed||wateredAnimals)){
+  if(harvested||collected||tended||!soilPrepared&&(plotIndex>=0||fed||wateredAnimals)){
     const [x,y]=plotIndex>=0?pc(plotIndex):[WHP.x+30,WHP.y-2];
-    const activity=harvested?'Thu hoạch':fertilized?'Bón phân':sprayed?'Xịt thuốc':waterIndex>=0?'Tưới rau':
+    const activity=harvested?'Thu hoạch':collected?'Thu sản phẩm vật nuôi':fertilized?'Bón phân':sprayed?'Xịt thuốc':waterIndex>=0?'Tưới rau':
       fed?'Cho ăn '+fed+' chuồng':'Châm nước cho vật nuôi';
     farmhandTask={x,y:y+12,at:t,activity};
   }
-  return Boolean(fed||harvested||tended||soilPrepared);
+  return Boolean(fed||harvested||collected||tended||soilPrepared);
 }
 
 function loadPlanterPlan(saved){

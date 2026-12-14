@@ -54,6 +54,13 @@ function marketSchedule(time=t){
 
 function guideToMarket(){
   if(!started||paused||open||taxiTrip||!marketIsOpen())return;
+  if(isRentedBoat()){
+    if(fish)return say('Hãy thu cần câu rồi nhờ bác lái đò chèo tới chợ nổi.');
+    startBoatTrip(MARKET_MOOR,{label:'Ghe chợ nổi'});
+    say('Bác lái đò đang chèo đưa bạn tới ghe chợ nổi.');
+    sfx('water');hud();
+    return;
+  }
   dest=DEST.indexOf(boating?MARKET_MOOR:FLOAT_MARKET);
   say(boating?'Lái ghe tới phao chợ nổi rồi bấm E.':'Đến bến chợ nổi hoặc gọi shipper tới bến ghe.');
 }

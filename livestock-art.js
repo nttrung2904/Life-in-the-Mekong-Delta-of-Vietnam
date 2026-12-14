@@ -59,6 +59,79 @@ function drawDuck(phase){
   livestockEllipse(8.2,-16.2+lift,.8,.8,'#302a23');
 }
 
+function drawWaterWakeTrail(x,y,dir,speedRatio,phase){
+  const pulse=(t*1.9+phase)%1;
+  ctx.save();
+  ctx.strokeStyle='rgba(230,252,244,'+(.52-.25*pulse)+')';ctx.lineWidth=1.15;ctx.lineCap='round';
+  ctx.beginPath();
+  ctx.ellipse(x-dir*1.5,y+1.2,9+pulse*6,2.8+pulse*1.3,0,0,Math.PI*2);
+  ctx.stroke();
+  if(speedRatio>.25){
+    const tailX=x-dir*7;
+    ctx.strokeStyle='rgba(225,250,242,.42)';ctx.lineWidth=1.1;ctx.beginPath();
+    ctx.moveTo(x+dir*3,y+.5);ctx.quadraticCurveTo(x-dir*4,y+4.2,tailX-dir*13,y+6.2);
+    ctx.moveTo(x+dir*3,y+.5);ctx.quadraticCurveTo(x-dir*4,y-2.5,tailX-dir*13,y-3.8);
+    ctx.stroke();
+    ctx.strokeStyle='rgba(225,250,242,.26)';ctx.beginPath();
+    ctx.ellipse(tailX-dir*8,y+1.2,5+pulse*3,1.8,0,0,Math.PI*2);ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawWildDuck(phase,female=false,dip=0){
+  const bob=Math.sin(phase*1.15)*.45,head=female?'#7a5e44':'#1f6b51';
+  ctx.save();
+  ctx.translate(0,bob);
+  if(dip>0)ctx.rotate(dip*.45);
+  // Clip at waterline so the duck sits genuinely submerged in water
+  ctx.save();ctx.beginPath();ctx.rect(-18,-22,36,20.2);ctx.clip();
+  ctx.fillStyle=female?'#5c4736':'#4b453d';ctx.beginPath();
+  ctx.moveTo(-7,-5.5);ctx.lineTo(-14,-8.5);ctx.quadraticCurveTo(-11.5,-3,-6,-1.5);ctx.fill();
+  const body=ctx.createLinearGradient(0,-11,0,-1);
+  body.addColorStop(0,female?'#9c7b5a':'#d9d4be');
+  body.addColorStop(1,female?'#6d523a':'#7f857b');
+  ctx.fillStyle=body;ctx.strokeStyle='#4e483c';ctx.lineWidth=.8;ctx.beginPath();
+  ctx.moveTo(-9,-4.5);ctx.quadraticCurveTo(-7,-11,1.5,-10.5);
+  ctx.quadraticCurveTo(8,-9.8,9.2,-4.5);ctx.quadraticCurveTo(6.5,-1,-1.5,-1);
+  ctx.quadraticCurveTo(-7.5,-1,-9,-4.5);ctx.closePath();ctx.fill();ctx.stroke();
+  // Folded wing & iridescent speculum patch
+  livestockEllipse(-1.2,-5.6,5.8,2.5,female?'#765a40':'#73523d',.12);
+  livestockEllipse(-2.2,-5.8,2.4,1.05,female?'#5a4a44':'#316f7c',.14);
+  if(!female)livestockEllipse(5.2,-7.6,2.8,1.1,'#f2eedc',.2);
+  // Graceful neck & head
+  ctx.fillStyle=head;ctx.beginPath();
+  ctx.moveTo(4,-7);ctx.quadraticCurveTo(4.5,-12.5,6.8,-14.5);
+  ctx.lineTo(9.2,-13.5);ctx.quadraticCurveTo(8.5,-9,7.6,-6);ctx.closePath();ctx.fill();
+  livestockEllipse(7.6,-13.8,3.2,2.9,head);
+  ctx.fillStyle='#e5a73f';ctx.beginPath();
+  ctx.moveTo(10,-14.1);ctx.lineTo(14.5,-13.1);ctx.lineTo(10,-11.9);ctx.closePath();ctx.fill();
+  livestockEllipse(8.5,-14.4,.68,.68,'#21241c');
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(8.7,-14.6,.22,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawWildDucks({x,y,w,h},flock){
+  if(!visible(x,y,w,h))return;
+  flock.forEach(([fx,fy],index)=>{
+    const u=t*(.38+index*.03)+index*2.1;
+    const swimX=Math.sin(u)*.11+Math.cos(u*.61+index)*.045;
+    const swimY=Math.sin(u*.77+index)*.055;
+    const vx=Math.cos(u)*.11*(.38+index*.03)-Math.sin(u*.61+index)*.045*.61*(.38+index*.03);
+    const dir=vx>=0?1:-1;
+    const px=x+w*(fx+swimX),py=y+h*(fy+swimY);
+    const dipWave=Math.max(0,Math.sin(t*.7+index*2.4)-.86)/.14;
+    const speedRatio=Math.min(1,Math.abs(vx)*25)*(1-dipWave*.7);
+    drawWaterWakeTrail(px,py,dir,speedRatio,index*.31);
+    if(dipWave>.15){
+      ctx.strokeStyle='rgba(236,253,248,'+(dipWave*.65)+')';ctx.lineWidth=1;
+      ctx.beginPath();ctx.ellipse(px+dir*11,py+1,4+dipWave*4,1.6+dipWave*1.2,0,0,Math.PI*2);ctx.stroke();
+    }
+    ctx.save();ctx.translate(px,py+2);ctx.scale(dir,1);
+    drawWildDuck(t*1.2+index*2.35,index%3===1,dipWave);ctx.restore();
+  });
+}
+
 function cowLeg(x,y,stride,color){
   ctx.strokeStyle=color;ctx.lineWidth=3.05;ctx.beginPath();
   ctx.moveTo(x,y);ctx.quadraticCurveTo(x+stride*.35,-5,x+stride,-1.7);ctx.stroke();
@@ -238,18 +311,18 @@ function drawDuckHouse(){
 }
 
 function drawSwimmingDucks({x,y,w,h}){
-  if(!ducksSwimming())return;
-  const birds=penAnimals('vit'),cols=birds.length>20?7:birds.length>14?6:birds.length>7?5:4;
-  const rows=Math.ceil(birds.length/cols);
-  birds.forEach((bird,index)=>{
-    const phase=t*.75+index*1.86;
-    const px=x+13+(index%cols+.5)*(w-26)/cols+Math.sin(phase)*5;
+  const birds=ducksSwimming()?penAnimals('vit'):[];
+  const count=birds.length||3,cols=birds.length?(count>20?7:count>14?6:count>7?5:4):3;
+  const rows=Math.ceil(count/cols);
+  for(let index=0;index<count;index++){
+    const bird=birds[index];
+    const phase=t*.68+index*1.86;
+    const px=x+14+(index%cols+.5)*(w-28)/cols+Math.sin(phase)*6;
     const py=y+27+Math.floor(index/cols)*(h-45)/Math.max(3,rows-1)+Math.cos(phase*.87)*5;
-    const pulse=3+(t*9+index*1.8)%13;
-    ctx.strokeStyle='#d4efdb80';ctx.lineWidth=1;
-    ctx.beginPath();ctx.ellipse(px,py+1,pulse,pulse*.38,0,0,Math.PI*2);ctx.stroke();
-    ctx.save();ctx.translate(px,py+3);ctx.scale(Math.cos(phase)>=0?1:-1,1);
-    ctx.beginPath();ctx.rect(-17,-24,35,19);ctx.clip();drawDuck(phase);ctx.restore();
-    drawAnimalNeeds(bird,px,py-24);
-  });
+    const dir=Math.cos(phase)>=0?1:-1;
+    drawWaterWakeTrail(px,py,dir,Math.abs(Math.cos(phase)),index*.25);
+    ctx.save();ctx.translate(px,py+3.5);ctx.scale(dir,1);
+    ctx.beginPath();ctx.rect(-17,-24,35,20);ctx.clip();drawDuck(phase);ctx.restore();
+    if(bird)drawAnimalNeeds(bird,px,py-24);
+  }
 }

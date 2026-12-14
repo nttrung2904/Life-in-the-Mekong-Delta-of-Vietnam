@@ -43,7 +43,7 @@
       <div class="row"><button class="b" id="quickFeed" type="button" disabled title="Cho các chuồng đang đói ăn, mỗi chuồng dùng một cám hoặc lúa">Cho cả đàn ăn</button></div>
       <div class="row" id="hot"></div>
       <div class="inv" id="inv"></div>
-      <div class="row"><button class="b" id="gearBtn">🎣 Đồ câu</button><button class="b" id="rideGuide">🛵 Gọi shipper</button><button class="b" id="realtyGuide">📍 Đường đến Nhà đất</button><button class="b" id="arcadeGuide">🎡 Đường đến Giải trí</button><button class="b on" id="returnBoat" hidden>Về bến</button></div>
+      <div class="row"><button class="b" id="gearBtn">🎣 Đồ câu</button><button class="b" id="rideGuide">🛵 Gọi shipper</button><button class="b" id="realtyGuide">📍 Đường đến Nhà đất</button><button class="b" id="arcadeGuide">🎡 Đường đến Giải trí</button><button class="b" id="changeBoatStop" hidden>🧭 Đổi điểm ghe</button><button class="b on" id="returnBoat" hidden>Về bến</button></div>
       <div class="foot"><span>Thu hoạch rau củ chín trước tối, hoặc nhận nuôi chó giữ nhà ở tiệm thú nuôi.</span><button class="b" id="reset">Chơi lại</button></div>
     </div>
   </div>
@@ -136,15 +136,17 @@
       <button class="b on" id="deliverPay" type="button">Đặt hàng</button>
     </div>
     <div class="delivery-form" id="homeSaleForm" hidden>
-      <label for="homeBuyer">Tiệm thu mua</label><select id="homeBuyer"></select>
+      <p class="panel-info">Chọn hàng muốn bán; hệ thống tự chọn tiệm thu mua có giá tốt nhất cho từng món.</p>
       <div class="delivery-cart" id="homeSaleRows"></div>
+      <button class="b" id="homeSaleSelectAll" type="button" disabled>Thêm tất cả vào giỏ</button>
+      <div class="delivery-cart" id="homeSaleCart" aria-label="Giỏ bán"></div>
       <dl class="delivery-quote">
         <dt>Tiền hàng</dt><dd id="homeSaleGoods">—</dd>
         <dt>Phí thu gom</dt><dd id="homeSaleFee">—</dd>
         <dt>Thực nhận</dt><dd id="homeSaleTotal">—</dd>
       </dl>
       <p id="homeSaleNotice" class="panel-info" role="status"></p>
-      <button class="b on" id="homeSaleConfirm" type="button" disabled>Hẹn lấy hàng</button>
+      <button class="b on" id="homeSaleConfirm" type="button" disabled>Bán cả giỏ · Hẹn lấy hàng</button>
     </div>
     <button class="b panel-close" id="closeDelivery" type="button">Đóng</button>
   </div>
@@ -266,6 +268,42 @@
     <button class="b on panel-close" id="closePump">Đóng</button>
   </div>
 </div>
+<div class="dialog-overlay" id="mountainShop" hidden>
+  <div class="box mbox" role="dialog" aria-labelledby="mountainShopTitle">
+    <h2 id="mountainShopTitle">Quầy tiếp sức Núi Mây</h2>
+    <p id="mountainShopInfo"></p>
+    <button class="b on" id="buyMountainDrink" type="button">Mua nước tăng lực · 30đ</button>
+    <button class="b" id="closeMountainShop" type="button">Rời quầy</button>
+  </div>
+</div>
+<div class="dialog-overlay" id="dockFoodShop" hidden>
+  <div class="box home-box" role="dialog" aria-labelledby="dockFoodTitle">
+    <h2 id="dockFoodTitle">Quầy ăn vặt bến sông</h2>
+    <div class="merchant-dialog">
+      <span class="merchant-avatar" aria-hidden="true">🍢</span>
+      <div><strong>Cô Ba ăn vặt</strong><p id="dockFoodLine">Mời bạn ghé quầy! Chọn món ăn vặt để hồi thể lực nhé.</p></div>
+    </div>
+    <p id="dockFoodInfo"></p>
+    <div id="dockFoodRows"></div>
+    <button class="b panel-close" id="closeDockFood" type="button">Rời quầy</button>
+  </div>
+</div>
+<div class="dialog-overlay" id="seafoodShop" hidden>
+  <div class="box" role="dialog" aria-labelledby="seafoodTitle">
+    <h2 id="seafoodTitle">Vựa thủy sản bến sông</h2>
+    <div class="merchant-dialog">
+      <span class="merchant-avatar" aria-hidden="true">🐟</span>
+      <div><strong>Chú Bảy thủy sản</strong><p id="seafoodLine">Cân cá tươi, ếch đồng giá cao và bán đủ loại cá giống thả ao!</p></div>
+    </div>
+    <p class="panel-info" id="seafoodInfo"></p>
+    <button class="b on panel-close" id="seafoodSellAll" type="button">Bán hết thủy sản · 0đ</button>
+    <div class="cols">
+      <section><h3>Thu mua thủy sản</h3><div id="seafoodSellRows"></div></section>
+      <section><h3>Mua cá giống &amp; thức ăn</h3><div id="seafoodBuyRows"></div></section>
+    </div>
+    <button class="b panel-close" id="closeSeafood" type="button">Rời quầy</button>
+  </div>
+</div>
 <div id="tackle" hidden>
   <div class="box" role="dialog" aria-labelledby="tackleTitle">
     <h2 id="tackleTitle"></h2>
@@ -278,6 +316,10 @@
       <section><h3>Cần câu</h3><div id="rodRows"></div></section>
       <section><h3>Mồi câu</h3><div id="baitRows"></div></section>
     </div>
+    <section class="shop-section" id="frogGearSection" aria-labelledby="frogGearTitle" hidden>
+      <h3 id="frogGearTitle">Đồ bắt ếch</h3>
+      <div id="frogGearRows"></div>
+    </section>
     <details class="fish-records"><summary>Sổ cá</summary><ul id="fishRecords"></ul></details>
     <button class="b on panel-close" id="closeTackle">Đóng</button>
   </div>
@@ -286,6 +328,7 @@
   <div class="box mbox" role="dialog" aria-labelledby="boatTitle">
     <h2 id="boatTitle">Bến ghe chợ nổi</h2>
     <p id="boatInfo"></p>
+    <div class="ride-stops" id="boatStops" hidden></div>
     <button class="b on" id="hireBoat">Thuê ghe</button>
     <button class="b" id="buyBoat" type="button">Mua ghe</button>
     <button class="b" id="closeBoat">Đóng</button>
@@ -294,6 +337,7 @@
 <script src="world.js"></script>
 <script src="town.js"></script>
 <script src="traffic.js"></script>
+<script src="traffic-control.js"></script>
 <script src="overtaking.js"></script>
 <script src="road-routing.js"></script>
 <script src="angling.js"></script>

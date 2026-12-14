@@ -19,6 +19,7 @@ const BAITS = {
   worm:{name:'Trùn đất', bonus:.22, rare:.80, price:18, count:6, desc:'Tăng tỉ lệ cá cắn, dễ gặp cá phổ thông.'},
   shrimp:{name:'Tôm mồi', bonus:.29, rare:1.85, price:36, count:6, desc:'Dễ dụ cá lớn hơn.'},
 };
+const FROG_NET_PRICE=35;
 
 const emptyWeightBook=()=>Object.fromEntries(Object.keys(FISH_SPECIES).map(id=>[id,[]]));
 const fishItemId=id=>id==='linh'?'caLinh':'catch_'+id;
@@ -254,13 +255,21 @@ function baitShopOffer(id,bait){
     detail:bait.desc,price:bait.price,stackable:true,give:count=>S.angling.stock[id]+=bait.count*count};
 }
 
+function frogNetShopOffer(){
+  return {id:'frog_net',delivery:'equipment',name:'🥅 Vợt bắt ếch',
+    detail:'Dùng E khi đứng gần ếch ở đầm sen.',price:FROG_NET_PRICE,
+    available:()=>!S.items.frogNet,ownedLabel:'Đã sở hữu',give:()=>S.items.frogNet=1};
+}
+
 function renderTackle(){
-  const kit=S.angling, shop=atTackleShop(), rods=$('rodRows'), baits=$('baitRows'), book=$('fishRecords');
+  const kit=S.angling, shop=atTackleShop(), rods=$('rodRows'), baits=$('baitRows'),
+    frogGear=$('frogGearRows'), book=$('fishRecords');
   $('tackleTitle').textContent=shop?'Quầy đồ câu':'Đồ câu';
   $('tackleMerchant').hidden=!shop;
+  $('frogGearSection').hidden=!shop&&!S.items.frogNet;
   $('closeTackle').textContent=shop?'Rời quầy':'Đóng';
   if(shop)merchantLine('tackle',MERCHANTS.tackle.greeting);
-  refreshFishConditions();
+  refreshFishConditions();frogGear.replaceChildren();
   rods.replaceChildren();baits.replaceChildren();book.replaceChildren();
   for(const [id,rod] of Object.entries(RODS)){
     const owned=kit.owned.includes(id), used=id===kit.rod;
@@ -283,6 +292,8 @@ function renderTackle(){
       purchaseRow(baits,'tackle',{...baitShopOffer(id,bait),detail:'Đang có '+bought});
     }
   }
+  if(shop)purchaseRow(frogGear,'tackle',frogNetShopOffer());
+  else if(S.items.frogNet)row(frogGear,'Vợt bắt ếch','Bắt ếch bên bờ và trên lá sen.','Đã sở hữu',true,()=>{});
   for(const [id,species] of Object.entries(FISH_SPECIES)){
     const li=document.createElement('li');
     const habits=Object.keys(species.affinity).map(key=>ACTIVITY_NAMES[key]);

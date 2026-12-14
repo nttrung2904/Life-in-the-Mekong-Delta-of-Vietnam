@@ -152,9 +152,21 @@ function collectPen(){
   if(!canCareForPen())return;
   const product=ANIMALS[livestockPen].product,count=S.coop[product]||0;
   if(!count)return;
-  const [item,label]=PEN_PRODUCTS[product];
-  S[item]=(S[item]||0)+count;S.coop[product]=0;
+  const [,label]=PEN_PRODUCTS[product];
+  collectLivestockProduct(product);
   finishPenCare('Thu được '+count+' '+label+'.','egg');
+}
+
+function collectLivestockProduct(product){
+  const count=S.coop[product]||0,details=PEN_PRODUCTS[product];
+  if(!count||!details)return 0;
+  const [item]=details;
+  S[item]=(S[item]||0)+count;S.coop[product]=0;
+  return count;
+}
+
+function collectLivestockProducts(){
+  return Object.keys(PEN_PRODUCTS).reduce((total,product)=>total+collectLivestockProduct(product),0);
 }
 
 function toggleDuckSwimming(){
