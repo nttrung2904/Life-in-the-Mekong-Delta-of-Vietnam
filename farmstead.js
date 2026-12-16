@@ -153,7 +153,7 @@ function raidFarm(animate){
   const ripe=S.plots.slice(0,FARM_BEDS.find(bed=>bed.upgrade==='field2').end)
     .map((plot,i)=>({plot,i})).filter(({plot})=>cropReady(plot));
   if(!ripe.length)return '';
-  const protectedFarm=S.guardDog;
+  const guarded=gardenGuardActive(),protectedFarm=S.guardDog||guarded;
   const nearGate=({i})=>{
     const [x,y]=pc(i);
     return Math.hypot(x-FARM_GATE.x,y-FARM_GATE.y);
@@ -162,12 +162,17 @@ function raidFarm(animate){
   if(animate){
     const [x,y]=pc(ripe[0].i);
     watchEvent={start:t,x,y,protectedFarm};
-    if(protectedFarm)sfx('bark');
+    if(S.guardDog)sfx('bark');
   }
-  if(protectedFarm)return 'Chó giữ nhà đã sủa đuổi trộm. Rau củ trên luống vẫn an toàn.';
+  if(guarded)return 'Bảo vệ phát hiện người lạ ở cổng và đã giữ vườn an toàn.';
+  if(S.guardDog)return 'Chó giữ nhà đã sủa đuổi trộm. Rau củ trên luống vẫn an toàn.';
   const stolen=ripe.slice(0,RAID_LIMIT);
-  for(const {plot} of stolen)Object.assign(plot,emptyPlot());
-  return 'Trộm đã lấy mất '+stolen.length+' ô rau củ chín. Ghé tiệm thú nuôi để nhận chó giữ nhà.';
+  for(const {plot} of stolen){
+    const missing=S.services.missing;
+    missing[plot.c]=(missing[plot.c]||0)+1;
+    Object.assign(plot,emptyPlot());
+  }
+  return 'Trộm đã lấy nông sản ở '+stolen.length+' ô chín. Bạn có thể đến đồn công an báo án.';
 }
 
 function advanceFarmTime(seconds,animate=false){
@@ -207,10 +212,13 @@ function refreshFarmStatus(){
   const alert=warnings.join(' · ');
   needs.hidden=!alert;
   if(needs.textContent!==alert)needs.textContent=alert;
-  const dog=S.guardDog?(isFarmNight()?'Chó đang đi tuần':'Đã có chó giữ nhà'):'Chưa có chó giữ nhà';
+  const dog=S.guardDog?
+    (dogWalk?'Đang dắt chó đi dạo':isFarmNight()?'Chó đang đi tuần':S.pets.female?'Mực và Mít ở nhà':'Mực ở nhà')+
+      ' · Niềm vui '+Math.floor(S.pets.joy)+'/100':'Chưa có chó giữ nhà';
   const sections=[S.plots.length+' ô trồng',S.pond.length+'/'+pondCapacity()+' cá trong ao',
     (herd.length-ducks)+' con trong kho chuồng',ducks?ducks+' vịt':'',
-    ready?ready+' con có thể đưa đi bán':'',cargo?'Xe hàng chở '+cargo+' con':'',dog];
+    ready?ready+' con có thể đưa đi bán':'',cargo?'Xe hàng chở '+cargo+' con':'',dog,
+    gardenGuardActive()?'Có bảo vệ đến hết đêm '+S.services.guardUntil:''];
   const status=sections.filter(Boolean).join(' · ');
   if($('farmStatus').textContent!==status)$('farmStatus').textContent=status;
   refreshQuickFeed();

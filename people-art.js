@@ -37,12 +37,47 @@ function drawFarmerHat(hx,profile){
   ctx.fillStyle='#f2dba4';rr(hx-4.2,-41.1,7.7,.8,.3);
 }
 
-function drawPerson({x,y,d,walk,phase,shirt,hat,skin,farmer=false}){
+function drawWardrobeAccessories(hx,profile,back,hand,stride){
+  const scarf=wornItem('scarf'),glasses=wornItem('glasses'),jewelry=wornItem('jewelry');
+  if(scarf){
+    ctx.fillStyle=scarf.color;rr(-5,-27,10,3.9,1.4);
+    ctx.beginPath();ctx.moveTo(1,-25);ctx.lineTo(4,-24);ctx.lineTo(4+stride,-17);ctx.lineTo(1+stride,-17);ctx.closePath();ctx.fill();
+    if(scarf.pattern){
+      ctx.strokeStyle=scarf.pattern;ctx.lineWidth=.75;ctx.beginPath();
+      ctx.moveTo(-4,-25.6);ctx.lineTo(4,-25.6);ctx.moveTo(1,-21);ctx.lineTo(4,-21);ctx.stroke();
+    }
+  }
+  if(jewelry){
+    ctx.strokeStyle=jewelry.color;ctx.fillStyle=jewelry.gem;ctx.lineWidth=1;
+    if(jewelry.shape==='ear'){
+      for(const side of (profile||back?[-1]:[-1,1])){
+        ctx.beginPath();ctx.ellipse(hx+side*4.5,-27.8,.9,1.35,0,0,7);ctx.fill();ctx.stroke();
+      }
+    }else if(jewelry.shape==='chain'&&!back){
+      ctx.beginPath();ctx.moveTo(-3.9,-24);ctx.quadraticCurveTo(0,-17,3.9,-24);ctx.stroke();
+      ctx.beginPath();ctx.arc(0,-20,1.35,0,7);ctx.fill();
+    }else if(jewelry.shape==='ring'||jewelry.shape==='bracelet'){
+      ctx.beginPath();ctx.ellipse(hand,jewelry.shape==='ring'?-12.1:-13.6,1.45,.9,0,0,7);ctx.fill();ctx.stroke();
+    }
+  }
+  if(glasses&&!back){
+    ctx.strokeStyle=glasses.color;ctx.fillStyle=glasses.lens;ctx.lineWidth=.85;
+    ctx.beginPath();ctx.moveTo(hx-4.5,-32.5);ctx.lineTo(hx+4.6,-32.5);ctx.stroke();
+    for(const offset of (profile?[2.4]:[-2.35,2.35])){
+      ctx.beginPath();
+      if(glasses.shape==='round')ctx.ellipse(hx+offset,-32,1.95,1.65,0,0,7);
+      else ctx.roundRect(hx+offset-1.9,-33.5,3.8,2.9,glasses.shape==='cat'?1.2:.45);
+      ctx.fill();ctx.stroke();
+    }
+  }
+}
+
+function drawPerson({x,y,d,walk,phase,shirt,hat,skin,farmer=false,scale=1}){
   const profile=d==='l'||d==='r',back=d==='u';
   const stride=Math.sin(phase)*walk,bob=Math.abs(stride)*1.2;
   const shoulder=profile?4.1:farmer?7.2:6.6,hips=profile?2:3.2;
-  ctx.fillStyle='#211c253d';ctx.beginPath();ctx.ellipse(x,y+1,10.5,3.8,0,0,Math.PI*2);ctx.fill();
-  ctx.save();ctx.translate(x,y-bob);
+  ctx.fillStyle='#211c253d';ctx.beginPath();ctx.ellipse(x,y+1,10.5*scale,3.8*scale,0,0,Math.PI*2);ctx.fill();
+  ctx.save();ctx.translate(x,y-bob*scale);ctx.scale(scale,scale);
   if(d==='l')ctx.scale(-1,1);
   ctx.lineCap='round';ctx.lineJoin='round';
 
@@ -87,9 +122,18 @@ function drawPerson({x,y,d,walk,phase,shirt,hat,skin,farmer=false}){
       ctx.strokeStyle='#875343';ctx.lineWidth=.65;ctx.beginPath();ctx.moveTo(hx-1.3,-27.1);ctx.quadraticCurveTo(hx,-26.5,hx+1.3,-27.1);ctx.stroke();
     }
   }
-  if(farmer){
+  if(farmer)drawWardrobeAccessories(hx,profile,back,nearHand,stride);
+  if(farmer&&S.services.hat==='straw'){
     drawFarmerHat(hx,profile);
-  }else if(hat==='#e6c75a'){
+  }else if(farmer&&S.services.hat==='beret'){
+    ctx.fillStyle=hat;ctx.beginPath();ctx.ellipse(hx-1,-36.8,7.2,3.4,-.18,0,7);ctx.fill();
+    ctx.fillStyle='#462933';rr(hx-5.5,-35.6,11.2,1.1,.4);
+    ctx.fillRect(hx-1.4,-41,1.5,2);
+  }else if(farmer&&S.services.hat==='bucket'){
+    ctx.fillStyle=hat;rr(hx-6,-39.7,12,5.2,2);
+    ctx.fillStyle='#4c6046';rr(hx-6.4,-36.3,12.7,1.3,.4);
+    ctx.fillStyle=hat;rr(hx-9,-35.3,18,2.5,.9);
+  }else if(hat==='#e6c75a'||farmer&&wornItem('hat').shape==='cone'){
     const straw=ctx.createLinearGradient(-10,-40,8,-34);
     straw.addColorStop(0,'#f1d58d');straw.addColorStop(.5,'#ddb565');straw.addColorStop(1,'#aa763b');
     const brim=profile?10:12;

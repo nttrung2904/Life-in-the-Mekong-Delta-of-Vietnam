@@ -4,19 +4,19 @@ const DELIVERY_CLASSES={
   equipment:{fee:11,load:8},
 };
 const DELIVERY_TRUCK_MIN=16, DELIVERY_TRUCK_FEE=12, DELIVERY_WALK_TIME=2;
-const DELIVERY_GATE=mapPoint('Shipper trước cổng',19.63,7.58);
-const DELIVERY_CURB=[22.4,10.55];
-const DELIVERY_IN=trafficRoute([[20.5,-1.4],[20.5,9.65],[22.4,9.65],DELIVERY_CURB],false,false);
-const DELIVERY_OUT=trafficRoute([DELIVERY_CURB,[22.4,11.2],[20.5,11.2],[20.5,19.5],[26,19.5]],false,false);
-const DELIVERY_ON_FOOT=[DELIVERY_CURB,[22.4,8.45],[19.63,8.45],[DELIVERY_GATE.x/T,DELIVERY_GATE.y/T]];
+const DELIVERY_GATE=mapPoint('Shipper trước cổng',19.28,7.58);
+const DELIVERY_CURB=[22.68,10.55];
+const DELIVERY_IN=trafficRoute([[20.55,-1.4],[20.55,9.65],[22.68,9.65],DELIVERY_CURB],false,false);
+const DELIVERY_OUT=trafficRoute([DELIVERY_CURB,[22.68,11.2],[20.55,11.2],[20.55,19.45],[26,19.45]],false,false);
+const DELIVERY_ON_FOOT=[DELIVERY_CURB,[22.68,8.81],[19.28,8.81],[DELIVERY_GATE.x/T,DELIVERY_GATE.y/T]];
 const DELIVERY_TO_GATE=trafficRoute(DELIVERY_ON_FOOT,true);
 const DELIVERY_TO_CURB=trafficRoute([...DELIVERY_ON_FOOT].reverse(),true);
 const DELIVERY_TRUCK_SPEC={length:31,width:12,pace:92,accel:52,brake:120};
 const DELIVERY_ENTRY=mapPoint('Lối vào điểm giao',20.5,9.5);
 const DELIVERY_EXIT=mapPoint('Lối ra điểm giao',20.5,11.5);
 const DELIVERY_DOCK=mapPoint('Chỗ đỗ giao hàng',...DELIVERY_CURB);
-const DELIVERY_IN_TAIL=[mapPoint('',20.5,9.65),mapPoint('',22.4,9.65),DELIVERY_DOCK];
-const DELIVERY_OUT_HEAD=[DELIVERY_DOCK,mapPoint('',22.4,11.2),mapPoint('',20.5,11.2),DELIVERY_EXIT];
+const DELIVERY_IN_TAIL=[DELIVERY_ENTRY,mapPoint('',20.5,9.65),mapPoint('',22.68,9.65),DELIVERY_DOCK];
+const DELIVERY_OUT_HEAD=[DELIVERY_DOCK,mapPoint('',22.68,11.2),mapPoint('',20.5,11.2),DELIVERY_EXIT];
 const DELIVERY_DISPATCH={
   consolidated:mapPoint('Điểm gom hàng',24,6.5),
   tap:mapPoint('Đường cạnh tiệm tạp hóa',26.5,6.5),
@@ -25,19 +25,6 @@ const DELIVERY_DISPATCH={
   pet:mapPoint('Đường cạnh tiệm thú nuôi',26.5,18.5),
   tackle:mapPoint('Đường cạnh quầy đồ câu',58.5,25.5),
 };
-const freightRoutePoints=(start,end=DELIVERY_ENTRY)=>[
-  start,
-  mapPoint('',start.x/T,6.5),
-  mapPoint('',20.5,6.5),
-  mapPoint('',20.5,end.y/T),
-  end,
-];
-function freightRoute(start,end,traffic=[]){
-  const planned=roadRoute(start,end,{spec:DELIVERY_TRUCK_SPEC,traffic});
-  if(planned)return planned;
-  const points=freightRoutePoints(start,end);
-  return serviceRoute(points,roadTravelTime(points,DELIVERY_TRUCK_SPEC,traffic));
-}
 const deliveryRouteCache=new WeakMap();
 let deliveryDeparture=null,deliveryRoadActor=null;
 let phoneMode='buy';
@@ -97,6 +84,11 @@ function shipmentDispatch(order){
   return (stores.length===1&&DELIVERY_DISPATCH[stores[0]])||DELIVERY_DISPATCH.consolidated;
 }
 
+function freightRoute(start,end,traffic=[]){
+  const options={spec:DELIVERY_TRUCK_SPEC,traffic};
+  return roadRoute(start,end,options)||roadRoute(DELIVERY_DISPATCH.consolidated,end,options);
+}
+
 function shipmentRoute(order){
   if(!Array.isArray(order.roadPath))return DELIVERY_IN;
   if(!deliveryRouteCache.has(order.roadPath)){
@@ -123,7 +115,7 @@ function startShipmentMotion(order){
     }
   }
   if(roadPoints){
-    const full=serviceRoute([...roadPoints,...DELIVERY_IN_TAIL],eta+roadTravelTime([DELIVERY_ENTRY,...DELIVERY_IN_TAIL],spec,traffic));
+    const full=serviceRoute(orthoRoutePoints([...roadPoints,...DELIVERY_IN_TAIL]),eta+roadTravelTime([DELIVERY_ENTRY,...DELIVERY_IN_TAIL],spec,traffic));
     order.roadPath=full.points;
     deliveryRouteCache.set(order.roadPath,full);
   }
@@ -140,7 +132,10 @@ function loadShipmentMotion(raw,clock){
       dockedAt:clock>=arrival?arrival:null};
   }
   const route=shipmentRoute(raw);
-  const roadAt=Number.isFinite(raw.roadAt)?Math.max(0,Math.min(route.length,raw.roadAt)):0;
+  const movedRoute=route===DELIVERY_IN&&Array.isArray(raw.roadPath);
+  const alreadyDocked=Number.isFinite(raw.dockedAt)&&raw.dockedAt>=raw.placedAt&&raw.dockedAt<=clock;
+  const roadAt=movedRoute?(alreadyDocked?route.length:0):
+    Number.isFinite(raw.roadAt)?Math.max(0,Math.min(route.length,raw.roadAt)):0;
   const overtake=loadOvertake(raw.overtake,route,roadAt,deliverySpec(raw.truck));
   const courierId=Object.hasOwn(RIDE_PATROLS,raw.courierId)?raw.courierId:undefined;
   return {roadAt,overtake,courierId,roadPath:route===DELIVERY_IN?undefined:raw.roadPath,dockedAt:roadAt===route.length?
@@ -174,7 +169,7 @@ function shipmentRoadVehicle(){
   let route=order?shipmentRoute(order):run.roadRoute;
   if(!route){
     const planned=run.roadGoal&&roadRoute(DELIVERY_EXIT,run.roadGoal,{spec,traffic:roadTraffic(),heading:2});
-    route=run.roadRoute=planned?serviceRoute([...DELIVERY_OUT_HEAD,...planned.points]):DELIVERY_OUT;
+    route=run.roadRoute=planned?serviceRoute(orthoRoutePoints([...DELIVERY_OUT_HEAD,...planned.points])):DELIVERY_OUT;
   }
   const overtake=order?loadOvertake(order.overtake,route,at,spec):null;
   const point=overtakingPoint(route,at,overtake);

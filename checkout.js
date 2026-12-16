@@ -1,4 +1,9 @@
 const MERCHANTS={
+  motors:{name:'Anh Khánh',icon:'🔧',color:'#355d69',goods:['🚲','🚗','🛠️'],greeting:'Bạn muốn xem xe, lấy xe hay đưa xe vào xưởng?'},
+  drivingSchool:{name:'Thầy Phúc',icon:'🚦',color:'#636b8b',goods:['💻','🪪','🚧'],greeting:'Chọn hạng xe bạn đã mua để thi lý thuyết trên máy và chạy thử trong sân tập.'},
+  police:{name:'Trực ban Hòa',icon:'👮',color:'#476b53',goods:['📋','📁','📞'],greeting:'Mời bạn trình báo mất trộm hoặc đăng ký người trông vườn.'},
+  fashion:{name:'Chị Mai',icon:'🧵',color:'#a35572',goods:['👚','🧢','🧵'],greeting:'Mời bạn chọn áo và phụ kiện. Đồ đã mua có thể mặc lại bất cứ lúc nào tại đây.'},
+  bank:{name:'Giao dịch viên Lan',icon:'🏦',color:'#426685',goods:['📒','🪙','🖋️'],greeting:'Bạn muốn gửi hay rút bao nhiêu tiền?'},
   tap:{name:'Cô Tư',icon:'👵',color:'#b05746',goods:['🧺','🌾','🥬'],greeting:'Chào con! Hôm nay con mua gì?'},
   seed:{name:'Chú Sáu',icon:'🧑‍🌾',color:'#47774e',goods:['🌾','🌱','🪴'],greeting:'Chào bạn! Bạn muốn mua hạt giống hay phân bón?'},
   rest:{name:'Bếp trưởng',icon:'👨‍🍳',color:'#a64b6b',goods:['🍜','🍚','🍵'],greeting:'Mời bạn vào! Hôm nay bạn gọi món gì?'},
@@ -18,6 +23,7 @@ function merchantLine(panel,line){
 }
 
 function talkMerchant(){
+  if(TOWN_SERVICES.includes(curShop))return openTown(curShop.k);
   if(curShop.k==='tackle')return openTackle();
   if(curShop.k==='realty')return openRealty();
   open=true;clearMovement();sfx('bell');
@@ -124,7 +130,7 @@ function seedShopOffer(id,packed){
   return {
     id:(packed?'seed_pack_':'seed_')+id,delivery:'seeds',name:crop.e+' '+label+crop.n.toLowerCase(),
     price:packed?crop.pack:crop.cost,unit:packed?'gói':'hạt',stackable:true,
-    detail:crop.time+' giây sinh trưởng · Bón 2 lần, xịt 1 lần',
+    detail:crop.time+' giây sinh trưởng · Bón 1 lần, xịt 1 lần',
     give:quantity=>S.seeds[id]=(S.seeds[id]||0)+quantity*count,
   };
 }
@@ -134,9 +140,9 @@ function shopOffers(kind,packedSeeds=true){
     case 'seed':
       return [
         ...KEYS.map(id=>seedShopOffer(id,packedSeeds)),
-        {id:'fert',delivery:'supplies',name:'🌿 Phân hữu cơ',price:4,stackable:true,
-          detail:'Bón hai lần khi đất ướt · F để chọn',give:count=>S.items.fert=cropSupplyCount('fert')+count},
-        {id:'spray',delivery:'supplies',name:'🧴 Thuốc trừ sâu',price:3,stackable:true,
+        {id:'fert',delivery:'supplies',name:'🌿 Phân hữu cơ',price:CROP_TOOLS.fert.price,stackable:true,
+          detail:'Bón một lần khi đất ướt · F để chọn',give:count=>S.items.fert=cropSupplyCount('fert')+count},
+        {id:'spray',delivery:'supplies',name:'🧴 Thuốc trừ sâu',price:CROP_TOOLS.spray.price,stackable:true,
           detail:'Xịt một lần khi cây có sâu · X để chọn',give:count=>S.items.spray=cropSupplyCount('spray')+count},
       ];
     case 'tap':
@@ -160,6 +166,12 @@ function shopOffers(kind,packedSeeds=true){
         {id:'dog',delivery:'live',load:12,name:'🐕 Chó giữ nhà',price:DOG_PRICE,detail:'Đi tuần và đuổi trộm ban đêm',available:()=>!S.guardDog,
           ownedLabel:'Đã nhận nuôi',give:()=>{S.guardDog=true;sfx('bark')},
           thanks:'Chó đã về nhà vườn. Cảm ơn bạn đã nhận nuôi, hẹn gặp lại nhé!'},
+        {id:'dogFemale',delivery:'live',load:12,name:'🐕 Chó cái Mít',price:DOG_COMPANION_PRICE,
+          detail:'Bạn đồng hành của Mực. Hai chó có thể chơi và đi dạo cùng nhau.',
+          owned:()=>S.pets.female,ownedLabel:'Đã nhận nuôi',unavailableLabel:'Nhận nuôi Mực trước',
+          available:()=>S.guardDog&&!S.pets.female,give:()=>{
+            S.pets.female=true;S.pets.joy=Math.min(100,S.pets.joy+18);sfx('bark');
+          }},
       ];
     case 'rest':
       return [

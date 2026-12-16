@@ -154,13 +154,13 @@ function paintMotorbike(moto){
       for(const y of [-3.65,3.65])vehicleStroke([[-11,y*.46],[-7,y],[-8.4,y]],'#53483d',1.6);
     });
     elevatedVehiclePart(moto,6,()=>{
-      vehicleOval(-10.4,0,3.65,3.25,'#285f5b');
+      vehicleOval(-10.4,0,3.65,3.25,wornItem('shirt').color);
       vehicleStroke([[-11.5,-2.55],[-7.5,-3]],'#73a095',1.15);
     });
     elevatedVehiclePart(moto,8,()=>{
       vehicleOval(-9.45,0,3.45,3.15,'#805b3b');
-      vehicleOval(-9.55,-.3,3.25,2.85,'#d3b57e');
-      vehicleOval(-9.4,-.35,2.1,1.7,'#ad8550');
+      vehicleOval(-9.55,-.3,3.25,2.85,wornItem('hat').color);
+      vehicleOval(-9.4,-.35,2.1,1.7,S.services.hat==='straw'?'#ad8550':'#ffffff38');
     });
   }
   if(!moto.parked){
@@ -205,7 +205,13 @@ function paintDeliveryTruck(truck){
     vehicleBox(9.4,-6.9,5.4,1,'#ffd5a5ac',.5);
     for(const y of [-9.4,9.4])vehicleBox(16,y-1.2,3.7,2.4,'#434945',.7);
   });
-  elevatedVehiclePart(truck,10.5,()=>{
+  elevatedVehiclePart(truck,truck.model?.bed==='flat'?4:10.5,()=>{
+    if(truck.model?.bed==='flat'){
+      vehicleBox(-27,-9.6,33.5,19.2,'#6b736a',2);
+      vehicleBox(-25.2,-7.4,29.5,14.8,'#a58a62',1.4);
+      for(const y of [-7.8,7.8])vehicleStroke([[-25,y],[5,y]],'#d6b584',1.8);
+      return;
+    }
     const roof=ctx.createLinearGradient(0,-10,0,10);
     roof.addColorStop(0,'#f8efd6');roof.addColorStop(1,'#c9b895');
     vehicleBox(-27,-10,34.4,20,'#a8987d',2.4);
@@ -223,7 +229,15 @@ function drawVehicle(vehicle){
   drawVehicleShadow(vehicle);
   ctx.save();ctx.translate(vehicle.x,vehicle.y);ctx.rotate(Math.atan2(vehicle.dy,vehicle.dx));
   ctx.lineCap='round';ctx.lineJoin='round';
+  if(vehicle.personal&&vehicle.kind==='car')ctx.scale(vehicle.spec.length/VEHICLE_SPECS.car.length,1);
   VEHICLE_PAINTERS[vehicle.kind](vehicle);
+  if(vehicle.personal){
+    const state=S.garage.owned[vehicle.model.id];
+    if(state.clean<82){
+      ctx.globalAlpha=(100-state.clean)/145;
+      for(const x of [-10,-4,4])vehicleOval(x,vehicle.spec.width*.65,2.1,.9,'#846949');
+    }
+  }
   ctx.restore();
 }
 
@@ -240,14 +254,15 @@ function drawCart(){
   drawVehicleShadow(cart);
   ctx.save();ctx.translate(C.x,C.y);
   if(pull){
-    vehicleStroke([[0,-3],[P.x-C.x,P.y-C.y-10]],'#705338',2.6);
-    vehicleStroke([[0,-3],[P.x-C.x,P.y-C.y-10]],'#bf955f',.85);
+    const handle=[[0,-3],[P.x-C.x,P.y-C.y-10]];
+    vehicleStroke(handle,'#705338',2.6);
+    vehicleStroke(handle,'#bf955f',.85);
   }
   ctx.rotate(cartHeading);
   for(const y of [-8.7,8.7])paintCycleTire(cart,-1.5,y,5.2,2.3,true);
   vehicleBox(-13,-7.7,26,15.4,'#604631',2.3);
   elevatedVehiclePart(cart,3.4,()=>{
-    vehicleBox(-13,-7.8,26,15.6,'#bb9366',2);
+    vehicleBox(-13,-7.8,26,15.6,equippedFarmCart()?.color??'#bb9366',2);
     vehicleBox(-10.9,-5.6,21.8,11.2,'#886743',1.25);
     for(const y of [-2.9,0,2.9])vehicleStroke([[-10.4,y],[10.4,y]],'#d3ae775e',.65);
     const colors=['#e2ad55','#ba6542','#729055','#e5d9b2','#64939c'];

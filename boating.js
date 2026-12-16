@@ -43,7 +43,8 @@ function boatBlocked(x,y){
     x>=wx+14&&x<=wx+w-14&&y>=wy+14&&y<=wy+h-14);
   if(!inWater)return true;
   // Keep the boat hull completely clear of the wooden pier deck.
-  return x<PIER.x+PIER.w+24&&y>PIER.y-20&&y<PIER.y+PIER.h+20;
+  return (x<PIER.x+PIER.w+24&&y>PIER.y-20&&y<PIER.y+PIER.h+20)||
+    boatHitsPier(boatFootprint(x,y,playerBoatAngle(),isRentedBoat()?30:27,isRentedBoat()?10:9.2));
 }
 
 function boatFootprint(x,y,angle,halfLen,halfWidth){
@@ -55,6 +56,31 @@ function boatsOverlap(a,b,pad=4){
   return Math.abs(a.x-b.x)<a.hx+b.hx+pad&&Math.abs(a.y-b.y)<a.hy+b.hy+pad;
 }
 
+function boatHitsPier(box){
+  return BOAT_BRIDGE_CHANNELS.some(({piers})=>piers.some(pier=>boatsOverlap(box,pier,2)));
+}
+
+function boatBridgeLane(channel,dir){
+  return channel.center+(channel.axis==='x'?dir:-dir)*18;
+}
+
+function upcomingBoatBridge(boat){
+  const axis=boat.waterway==='river'?'y':'x';
+  return BOAT_BRIDGE_CHANNELS.find(channel=>{
+    if(channel.axis!==axis||(axis==='x'&&channel.deck.x!==CANAL_BRIDGE.x+CANAL_BRIDGE.w/2))return false;
+    if(axis==='y'&&Math.abs(channel.center-boat.baseLane)>RIVER.w/2)return false;
+    const distance=(channel.along-boat.along)*boat.dir;
+    return distance>=-channel.deck.width/2-boat.halfLen-8&&distance<150;
+  });
+}
+
+function withinBoatBridgeChannel(x,y){
+  return BOAT_BRIDGE_CHANNELS.some(({axis,along,center,deck})=>{
+    const position=axis==='x'?x:y,lateral=axis==='x'?y:x;
+    return Math.abs(position-along)<deck.width/2+36&&Math.abs(lateral-center)<deck.span/2;
+  });
+}
+
 function playerBoatAngle(){
   return P.d==='r'?0:P.d==='l'?Math.PI:P.d==='d'?Math.PI/2:-Math.PI/2;
 }
@@ -63,7 +89,7 @@ function boatHitsNpc(nx,ny,curX=P.x,curY=P.y){
   const rented=isRentedBoat();
   const nextBox=boatFootprint(nx,ny,playerBoatAngle(),rented?30:27,rented?10:9.2);
   const curBox=boatFootprint(curX,curY,playerBoatAngle(),rented?30:27,rented?10:9.2);
-  return NPC_BOATS.some(npc=>{
+  return boatHitsPier(nextBox)||NPC_BOATS.some(npc=>{
     const npcBox=boatFootprint(npc.x,npc.y,npc.angle,npc.halfLen,npc.halfWidth);
     if(!boatsOverlap(nextBox,npcBox,3))return false;
     // Allow steering out if an NPC is already touching
@@ -79,7 +105,7 @@ function boatObstaclesFor(boat){
     list.push({...boatFootprint(P.x,P.y,playerBoatAngle(),rented?30:27,rented?10:9.2),isPlayer:true});
   }
   for(const other of NPC_BOATS){
-    if(other===boat||other.waterway!==boat.waterway)continue;
+    if(other===boat)continue;
     list.push({...boatFootprint(other.x,other.y,other.angle,other.halfLen,other.halfWidth),dir:other.dir});
   }
   if(boat.waterway==='river'&&marketIsOpen()){
@@ -115,6 +141,7 @@ function updateBoatTraffic(dt){
     const maxAlong=river?RIVER.y+RIVER.h+38:CANAL.x+CANAL.w+38;
     const span=maxAlong-minAlong;
     const obstacles=boatObstaclesFor(boat);
+    const bridge=upcomingBoatBridge(boat);
     let nearestAhead=Infinity,blocker=null;
     for(const obs of obstacles){
       const obsAlong=river?obs.y:obs.x,obsLat=river?obs.x:obs.y;
@@ -145,6 +172,17 @@ function updateBoatTraffic(dt){
       if(boatClearLat(boat,boat.baseLane,boat.along,obstacles))targetLat=boat.baseLane;
       else targetLat=boat.lat;
     }
+    if(bridge){
+      targetLat=boatBridgeLane(bridge,boat.dir);
+      const remain=(bridge.along-boat.along)*boat.dir-bridge.deck.width/2-boat.halfLen;
+      if(remain<34&&Math.abs(boat.lat-targetLat)>3)targetSpeed=0;
+      else if(blocker){
+        const obs=blocker.obs;
+        const obsLat=river?obs.x:obs.y,obsWidth=river?obs.hx:obs.hy;
+        targetSpeed=Math.abs(targetLat-obsLat)<boat.halfWidth+obsWidth+5?
+          Math.min(boat.baseSpeed,Math.max(0,(blocker.gap-6)*.6)):boat.baseSpeed;
+      }
+    }
     if(boat.speed<targetSpeed)boat.speed=Math.min(targetSpeed,boat.speed+24*dt);
     else boat.speed=Math.max(targetSpeed,boat.speed-44*dt);
 
@@ -168,7 +206,7 @@ function updateBoatTraffic(dt){
     const vx=river?latStep:forwardStep,vy=river?forwardStep:latStep;
     const nominalAngle=river?(boat.dir<0?-Math.PI/2:Math.PI/2):(boat.dir<0?Math.PI:0);
     let desiredAngle=nominalAngle;
-    if(Math.hypot(vx,vy)>.05){
+    if(!bridge&&Math.hypot(vx,vy)>.05){
       const raw=Math.atan2(vy,vx);
       let diff=raw-nominalAngle;
       while(diff>Math.PI)diff-=Math.PI*2;
@@ -182,12 +220,20 @@ function updateBoatTraffic(dt){
     if(!wrapped){
       const nextBox=boatFootprint(nextX,nextY,nextAngle,boat.halfLen,boat.halfWidth);
       const curBox=boatFootprint(boat.x,boat.y,boat.angle,boat.halfLen,boat.halfWidth);
-      const hit=obstacles.some(obs=>{
+      const hit=boatHitsPier(nextBox)||obstacles.some(obs=>{
         if(!boatsOverlap(nextBox,obs,2))return false;
         return !boatsOverlap(curBox,obs,2)||
           Math.hypot(nextX-obs.x,nextY-obs.y)<Math.hypot(boat.x-obs.x,boat.y-obs.y);
       });
-      if(hit){boat.speed=0;continue}
+      if(hit){
+        boat.speed=0;
+        const sideX=river?nextLat:boat.x,sideY=river?boat.y:nextLat;
+        const sideBox=boatFootprint(sideX,sideY,nextAngle,boat.halfLen,boat.halfWidth);
+        if(!boatHitsPier(sideBox)&&!obstacles.some(obs=>boatsOverlap(sideBox,obs,2))){
+          boat.lat=nextLat;boat.x=sideX;boat.y=sideY;boat.angle=nextAngle;
+        }
+        continue;
+      }
     }
     boat.along=nextAlong;boat.lat=nextLat;boat.x=nextX;boat.y=nextY;boat.angle=nextAngle;
   }
@@ -278,7 +324,22 @@ function boatRoute(from,to){
   const waypoints=[];
   for(const point of raw){
     const prev=waypoints.at(-1)||{x:from.x,y:from.y};
-    if(Math.hypot(point.x-prev.x,point.y-prev.y)>4)waypoints.push(point);
+    if(Math.hypot(point.x-prev.x,point.y-prev.y)<=4)continue;
+    const crossings=BOAT_BRIDGE_CHANNELS.flatMap(channel=>{
+      const {axis,along,center,deck}=channel,cross=axis==='x'?'y':'x';
+      const change=point[axis]-prev[axis],ratio=(along-prev[axis])/change;
+      const lateral=prev[cross]+(point[cross]-prev[cross])*ratio;
+      if(!(ratio>0&&ratio<1)||Math.abs(lateral-center)>deck.span/2)return [];
+      const dir=Math.sign(change),lane=boatBridgeLane(channel,dir);
+      const clearance=deck.width/2+48;
+      const entry=along-clearance*dir,exit=along+clearance*dir;
+      return [{ratio,points:[
+        {[axis]:dir>0?Math.max(prev[axis],entry):Math.min(prev[axis],entry),[cross]:lane},
+        {[axis]:dir>0?Math.min(point[axis],exit):Math.max(point[axis],exit),[cross]:lane},
+      ]}];
+    }).sort((a,b)=>a.ratio-b.ratio);
+    for(const crossing of crossings)waypoints.push(...crossing.points);
+    waypoints.push(point);
   }
   return waypoints.length?waypoints:[{x:to.x,y:to.y}];
 }
@@ -317,6 +378,7 @@ function updateBoatTrip(dt){
   const dx=waypoint.x-P.x,dy=waypoint.y-P.y,dist=Math.hypot(dx,dy);
   let speedScale=1,steerX=0,steerY=0;
   const headingX=dist>0?dx/dist:0,headingY=dist>0?dy/dist:0;
+  const withinBridge=withinBoatBridgeChannel(P.x,P.y);
   for(const npc of NPC_BOATS){
     const ox=npc.x-P.x,oy=npc.y-P.y;
     const ahead=ox*headingX+oy*headingY;
@@ -324,14 +386,14 @@ function updateBoatTrip(dt){
     if(ahead>0&&ahead<92&&Math.abs(lat)<npc.halfWidth+22){
       const side=lat>=0?-1:1;
       const sx=-headingY*side*24*dt,sy=headingX*side*24*dt;
-      if(!boatBlocked(P.x+sx,P.y+sy)&&!boatHitsNpc(P.x+sx,P.y+sy)){steerX=sx;steerY=sy}
+      if(!withinBridge&&!boatBlocked(P.x+sx,P.y+sy)&&!boatHitsNpc(P.x+sx,P.y+sy)){steerX=sx;steerY=sy}
       speedScale=ahead<46?.35:.7;
       break;
     }
   }
   const step=BOAT_SPEED*.92*speedScale*dt;
   if(dist<=Math.max(3,step)){
-    if(!boatHitsNpc(waypoint.x,waypoint.y)){
+    if(!boatBlocked(waypoint.x,waypoint.y)&&!boatHitsNpc(waypoint.x,waypoint.y)){
       P.x=waypoint.x;P.y=waypoint.y;
       boatTrip.index++;
       if(boatTrip.index>=boatTrip.waypoints.length){

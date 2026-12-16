@@ -3,13 +3,13 @@ const tileRect = (x, y, w, h) => ({ x: x * T, y: y * T, w: w * T, h: h * T });
 const mapPoint = (n, x, y) => ({ n, x: x * T, y: y * T });
 const SHOP={x:26.5*T,y:4.5*T},POND=tileRect(14.35,8.55,4.1,3.45);
 const POND_EXPANDED=tileRect(14.35,8.55,4.1,3.75),POND_EXPANDED_2=tileRect(14.35,8.55,4.1,4.05);
-const SHOPS=[{k:'tap',x:26.5*T,y:4.5*T,n:'Tiệm tạp hóa'},{k:'rest',x:34.5*T,y:4.5*T,n:'Nhà hàng'},{k:'seed',x:42*T,y:4.5*T,n:'Tiệm hạt giống'},{k:'pet',x:26.5*T,y:17.5*T,n:'Tiệm thú nuôi'}];
+const SHOPS=[{k:'tap',x:26.5*T,y:4.5*T,n:'Tiệm tạp hóa'},{k:'rest',x:34.5*T,y:4.5*T,n:'Nhà hàng'},{k:'seed',x:42*T,y:4.5*T,n:'Tiệm hạt giống'},{k:'pet',x:26.5*T,y:17.25*T,n:'Tiệm thú nuôi'}];
 const HOUSEP={x:4*T,y:12.5*T},WHP=mapPoint('Kho và chuồng',9,12.5),CH={max:6,egg:15};
 const DUCK_HUT=tileRect(11.45,9.3,2.66,1.8);
 const DUCK_DOOR=mapPoint('Nhà vịt cạnh ao',12.78,11.69);
 const CART_HOME={x:16*T,y:6.35*T};
 const FARM_WALKS=[
-  tileRect(1.7,6.85,17.65,1.05),tileRect(18.3,7,1.25,2),
+  tileRect(1.7,6.85,17.65,1.05),tileRect(18.3,7,1.15,2),
   tileRect(6.18,6.55,.64,6.05),tileRect(15.6,6.05,1,.95),
   tileRect(4.2,5.05,.65,2.15),tileRect(9.9,5.05,.65,2.15),tileRect(14.45,7.55,.65,1.15),
   tileRect(3.75,11.97,10.3,.65),tileRect(12.45,11.08,.68,1.35),
@@ -21,6 +21,14 @@ const FIELD_PARCEL=tileRect(1,13,6.5,4);
 const DOGHOUSE=mapPoint('Nhà chó',12.5,6.5);
 const REALTY={...mapPoint('Văn phòng nhà đất',36.5,12.55),k:'realty'};
 const ARCADE_HALL=mapPoint('Trung tâm giải trí',44.5,12.55);
+const TOWN_SERVICES=[
+  {...mapPoint('Đồn công an',59.5,4.65),k:'police',sign:'CÔNG AN',roof:'#476b53'},
+  {...mapPoint('Shop thời trang',65,4.65),k:'fashion',sign:'THỜI TRANG',roof:'#a35572'},
+  {...mapPoint('Ngân hàng',70.5,4.65),k:'bank',sign:'NGÂN HÀNG',roof:'#426685'},
+  {...mapPoint('Cửa hàng xe và xưởng',76,4.65),k:'motors',sign:'CỬA HÀNG XE',roof:'#355d69'},
+  {...mapPoint('Trường tập lái',81,4.65),k:'drivingSchool',sign:'TRƯỜNG TẬP LÁI',roof:'#636b8b'},
+];
+const PERSONAL_GARAGE_BAY=tileRect(74.6,4.66,3.1,1.4);
 const TOWNHOUSE_POINT=mapPoint('Dãy nhà lầu',32.5,12.55);
 const VILLA_POINT=mapPoint('Biệt thự vườn',49,5);
 const NEIGHBOR_HOMES=[
@@ -40,6 +48,7 @@ const farmBedArea=({x,y,start,end})=>tileRect(x,y,FARM_BED_COLUMNS,Math.ceil((en
 const TREE_LAYOUT=[[14,4],[17,2],[17,4],[1,5]];
 const LAKE={x:3*T,y:21*T,w:13*T,h:8*T},BLD=[[32,1,5,3,'#a64b6b','NHÀ HÀNG'],[39,1,6,3,'#2f7d3a','HẠT GIỐNG'],[31,9,3,3,'#ac7254',null,'townhouse'],[35,9,3,3,'#a8663e','NHÀ ĐẤT'],[39,9,3,3,'#7a5a9a'],[43,9,3,3,'#276f69','GIẢI TRÍ'],[24,14,5,3,'#e8743b','THÚ NUÔI'],[31,14,4,3,'#a64b6b','CÀ PHÊ'],[36,14,5,3,'#3d7ea6','BƯU ĐIỆN'],[42,14,4,3,'#2f7d3a','THUỐC'],[2,8.5,4,3.5,'#c0392b','NHÀ'],[7,8.5,4,3.5,'#8a5a34','KHO & CHUỒNG'],[46.5,1,5,3.65,'#9b624d',null,'villa'],[53,1.4,3.4,3.2,'#58867e',null,'townhouse'],[72,57,3.2,2.8,'#8a5a34','NHÀ CHÀI','townhouse'],[79,57,3.2,2.8,'#3d7ea6','TRẠM CÁ'],[72,62.5,3.2,2.6,'#a8663e']];
 BLD.push(...NEIGHBOR_HOMES.map(home=>[home.x/T-1.5,9,3,3,home.roof,home.label,home.style]));
+BLD.push(...TOWN_SERVICES.map(shop=>[shop.x/T-2.25,1,4.5,3.1,shop.roof,shop.sign]));
 
 const ORCHARD = {...mapPoint('Vườn cây ăn trái', 55, 12), label: 'Vườn ổi', area: tileRect(49, 8, 17, 9)};
 const FOREST = {...mapPoint('Rừng tràm', 37, 34), label: 'Rừng tràm', area: tileRect(25, 27, 25, 15)};
@@ -176,11 +185,11 @@ for(let r=31;r<64;r+=2){
 }
 const MOUNTAIN_TREE_SOLIDS=MOUNTAIN_TREES.map(([c,r])=>({x:c*T+4,y:r*T+4,w:T-8,h:T-8}));
 const ROAD_SIGNS=[
-  {x:19.25*T,y:5.45*T,label:'GIAO LỘ',kind:'warning'},
-  {x:81.9*T,y:5.45*T,label:'NÚI MÂY →',kind:'mountain'},
+  {x:19.22*T,y:5.05*T,label:'GIAO LỘ',kind:'warning'},
+  {x:81.9*T,y:5.05*T,label:'NÚI MÂY →',kind:'mountain'},
 ];
 const DOCK = {...mapPoint('Bến sông', 62, 28), label: 'Bến sông', area: tileRect(53, 24, 7.5, 8)};
-const POST = mapPoint('Bưu điện', 38.5, 17.5);
+const POST = mapPoint('Bưu điện', 38.5, 17.25);
 const FLOAT_MARKET = mapPoint('Chợ nổi', 58.2, 28);
 const DOCK_FOOD_STALL=tileRect(54.2,29.3,1.7,1.45);
 const DOCK_FOOD_SEAT=tileRect(56.1,29.6,.8,.45);
@@ -189,7 +198,7 @@ const SEAFOOD_STALL=tileRect(51.4,23.0,2.2,1.55);
 const SEAFOOD_VENDOR=mapPoint('Vựa thủy sản',52.5,24.9);
 const PUMP = mapPoint('Máy bơm nước', 14.75, 8.35);
 const TACKLE_SHOP = {...mapPoint('Quầy đồ câu', 58.65, 25.5),k:'tackle'};
-const STOREFRONTS = [...SHOPS,REALTY,TACKLE_SHOP];
+const STOREFRONTS = [...SHOPS,REALTY,TACKLE_SHOP,...TOWN_SERVICES];
 const TACKLE_HUT = tileRect(57.5, 23.25, 2.3, 1.75);
 const COCONUT_ISLE = {...mapPoint('Cù lao Dừa', 76.5, 42.5), label:'Cù lao Dừa', area:tileRect(68, 38, 15, 8)};
 const MUD_BANK = {...mapPoint('Bãi Bồi', 68.8, 48), label:'Bãi Bồi', area:tileRect(68, 45, 15, 8)};
@@ -222,45 +231,47 @@ const SOUTH_LAKE_LIGHTS=[mapPoint('Đèn ven hồ',32.1,58.7),mapPoint('Đèn ve
 const PARK={...mapPoint('Công viên',41,74),label:'Công viên',area:tileRect(24,64,34,21)};
 const PARK_TREES=[[27,65,'park'],[32,65,'park'],[51,65,'park'],[55,65,'park'],
   [39,65,'park'],[48,65,'park'],[27,71,'park'],[53,71,'park'],
-  [29,74,'park'],[53,74,'park'],[27,78,'park'],[53,78,'park'],
+  [29,72,'park'],[53,72,'park'],[27,78,'park'],[53,78,'park'],
   [29,82,'park'],[39,82,'park'],[50,82,'park'],[53,82,'park']];
-const PARK_BENCHES=[tileRect(33,70,1.1,.35),tileRect(50,70,1.1,.35),
-  tileRect(38.7,70.5,1.1,.35),tileRect(51,77,1.1,.35)];
+const PARK_BENCHES=[tileRect(32.6,71.25,1.35,.38),tileRect(49.8,70.45,1.35,.38),
+  tileRect(38.65,70.55,1.35,.38),tileRect(51,77,1.35,.38),
+  tileRect(34.2,77.9,1.35,.38),tileRect(46,82.6,1.35,.38)];
 const PARK_SEATED_VISITORS=[
   {bench:0,shirt:'#d88947',hat:'#e6c75a',skin:'#e7b792'},
   {bench:3,shirt:'#477f7a',hat:'#7191a1',skin:'#bc845d'},
 ];
 const PARK_VISITORS=[
-  {x:36*T,y:73.1*T,d:'r',shirt:'#bc614d',hat:'#d3aa67',skin:'#d6a178'},
-  {x:37.4*T,y:73.3*T,d:'l',shirt:'#547e9a',hat:'#665342',skin:'#eabf94'},
-  {x:44.7*T,y:74.2*T,d:'u',shirt:'#738d48',hat:'#e0bd79',skin:'#bc845d'},
-  {x:48*T,y:78*T,d:'l',shirt:'#996d97',hat:'#8b5a46',skin:'#e7b792',walker:true},
-];
+  {route:[[42,68.65],[54.4,68.65],[54.4,74.2],[42,74.2]],pace:28,shirt:'#bc614d',hat:'#d3aa67',skin:'#d6a178'},
+  {route:[[28.4,74.2],[39,74.2],[39,79.85],[28.4,79.85]],pace:43,shirt:'#547e9a',hat:'#665342',skin:'#eabf94'},
+  {route:[[50,79.85],[42,79.85],[42,75.1],[42,79.85]],pace:26,shirt:'#738d48',hat:'#e0bd79',skin:'#bc845d'},
+  {route:[[30,68.65],[39.6,68.65],[39.6,70.1],[30,70.1]],pace:30,shirt:'#996d97',hat:'#8b5a46',skin:'#e7b792'},
+].map(visitor=>({...visitor,x:visitor.route[0][0]*T,y:visitor.route[0][1]*T,d:'r',wp:1,walk:0}));
 const LAKE_FISHERS=[
-  {x:6.2*T,y:20.3*T,d:'d',shirt:'#487f77',hat:'#d5b16b',skin:'#d6a178'},
-  {x:13.7*T,y:20.3*T,d:'d',shirt:'#a66a51',hat:'#7d684c',skin:'#eabf94'},
+  {x:6.2*T,y:20.8*T,d:'d',shirt:'#487f77',hat:'#d5b16b',skin:'#d6a178'},
+  {x:13.7*T,y:20.8*T,d:'d',shirt:'#a66a51',hat:'#7d684c',skin:'#eabf94'},
   {x:33.2*T,y:58.2*T,d:'r',shirt:'#8d7449',hat:'#dfbd72',skin:'#bc845d'},
   {x:53.8*T,y:58.2*T,d:'l',shirt:'#426f84',hat:'#d1a462',skin:'#e7b792'},
 ];
-const PARK_FOUNTAIN=tileRect(47.5,71,1.5,1.5);
+const PARK_FOUNTAIN=tileRect(46.8,70.1,2.35,2.1);
 const PARK_FLOWER_BEDS=[tileRect(35,65.3,3.2,.75),tileRect(44,65.3,3.2,.75),
   tileRect(43,81.4,3.1,.75),tileRect(46.5,81.4,3.1,.75)];
 const PARK_LIGHTS=[mapPoint('Đèn công viên',29,69.5),mapPoint('Đèn công viên',53,69.5),
   mapPoint('Đèn công viên',29,78),mapPoint('Đèn công viên',53,78)];
-const PARK_PICNIC_TABLE=tileRect(35.8,70.5,1.8,.7);
+const PARK_PICNIC_TABLE=tileRect(35.2,71.3,2.35,.82);
 const PARK_BIN=tileRect(26.8,70.5,.4,.55);
-const PARK_GYM_AREA=tileRect(43.4,74.8,6.6,4);
+const PARK_GYM_AREA=tileRect(43.4,74.95,7.15,3.75);
 const PARK_FITNESS_EQUIPMENT=[
   {...tileRect(44.3,76.7,1.6,.45),kind:'pullup'},
   {...tileRect(46.5,76.7,1.25,.75),kind:'bike'},
   {...tileRect(48.1,76.7,1.5,.6),kind:'twister'},
 ];
-const PARK_PLAYGROUND_AREA=tileRect(30.5,74.9,8,3.9);
+const PARK_PLAYGROUND_AREA=tileRect(29.35,74.95,10.3,3.75);
 const PARK_PLAYGROUND_EQUIPMENT=[
-  {...tileRect(31,76.45,2,.45),kind:'swings'},
-  {...tileRect(33.7,76.55,1.65,.85),kind:'slide'},
-  {...tileRect(36,76.6,1.55,.55),kind:'seesaw'},
+  {...tileRect(29.85,76.52,2.3,.45),kind:'swings'},
+  {...tileRect(32.65,76.45,1.8,.85),kind:'slide'},
+  {...tileRect(35.3,76.52,1.9,.55),kind:'seesaw'},
 ];
+const PARK_HOPSCOTCH=mapPoint('Ô nhảy lò cò',38.4,77.78);
 const PARK_BADMINTON_COURT=tileRect(30.5,80.8,8,3.8);
 const PARK_PATHS=[
   tileRect(41.3,62,1.4,6.7),tileRect(25.3,68,30.4,1.3),
@@ -286,7 +297,39 @@ const DELTA_BRIDGE=tileRect(
   SOUTH_BRIDGE.y/T,SOUTH_BRIDGE.w/T,SOUTH_BRIDGE.h/T);
 const RIVER_BRIDGES=[BRIDGE,SOUTH_BRIDGE,SOUTH_RICE_BRIDGE];
 const DELTA_BRIDGES=[DELTA_BRIDGE];
-const CANAL_BRIDGE = tileRect(19.4, 31.5, 3.2, 4);
+const CANAL_BRIDGE = tileRect(19.15, 31.5, 3.7, 4);
+const OVERWORLD_BRIDGE_DECKS=new Map([...RIVER_BRIDGES,...DELTA_BRIDGES,CANAL_BRIDGE,EAST_BRIDGE].map(bridge=>{
+  const vertical=bridge===CANAL_BRIDGE||bridge===EAST_BRIDGE;
+  return [bridge,{x:bridge.x+bridge.w/2,y:bridge.y+bridge.h/2,dx:vertical?0:1,dy:vertical?1:0,
+    span:vertical?bridge.h:bridge.w,width:vertical?bridge.w:bridge.h,wooden:bridge===BRIDGE}];
+}));
+const MOUNTAIN_BRIDGE_DECKS=MOUNTAIN_STREAM_BRIDGES.map(({x,y,angle})=>({
+  x,y,dx:Math.cos(angle),dy:Math.sin(angle),span:88,width:30,wooden:true,
+}));
+const BOAT_BRIDGE_CHANNELS=[
+  ...RIVER_BRIDGES.map(bridge=>[bridge,RIVER]),
+  [CANAL_BRIDGE,CANAL],[DELTA_BRIDGE,DELTA_CHANNEL_SOUTH],[EAST_BRIDGE,EAST_CREEK],
+].map(([bridge,water])=>{
+  const deck=OVERWORLD_BRIDGE_DECKS.get(bridge);
+  const {x,y,dx,span,width}=deck;
+  const center=dx?water.x+water.w/2:water.y+water.h/2;
+  const piers=[-.29,.29].map(fraction=>({
+    x:x+span*fraction*dx+width*.28*(1-dx),y:y+span*fraction*(1-dx)+width*.28*dx,
+    hx:deck.wooden?3:6,hy:deck.wooden?3:6,
+  }));
+  deck.piers=piers;
+  return {deck,axis:dx?'y':'x',along:dx?y:x,center,piers};
+});
+
+function nearRoadBridge(x,y){
+  for(const bridge of OVERWORLD_BRIDGE_DECKS.keys()){
+    const vertical=bridge===CANAL_BRIDGE||bridge===EAST_BRIDGE;
+    const endMargin=2*T;
+    if(x>=bridge.x-(vertical?0:endMargin)&&x<=bridge.x+bridge.w+(vertical?0:endMargin)&&
+      y>=bridge.y-(vertical?endMargin:0)&&y<=bridge.y+bridge.h+(vertical?endMargin:0))return true;
+  }
+  return false;
+}
 const BOAT_RENTAL = mapPoint('Bến ghe', 59.2, 30.7);
 const BOAT_MOOR = {...mapPoint('Phao về bến', 64.6, 31.2), boatOnly:true};
 const MARKET_MOOR={...mapPoint('Ghe chợ nổi',64.95,26.55),boatOnly:true,marketOnly:true};
@@ -302,11 +345,14 @@ const BOAT_SPOTS = [
 ];
 const LOTUS_POND = tileRect(73, 29, 9, 6);
 const FLOOD_BYPASS = [tileRect(48, 31, 11, 2), tileRect(57, 28, 2, 4)];
+const FOUR_LANE_LARGE_OFFSET = 0.45;
+const FOUR_LANE_SMALL_OFFSET = 1.30;
+const TRAM_EAST_ROAD={...tileRect(68.2,52.25,GW-68.2,1.8),axis:'h'};
 const ROADS = [
-  {...tileRect(20, 0, 2, GH), axis:'v', median:true},
-  {...tileRect(22, 6, GW-22, 2), axis:'h'},
-  {...tileRect(0, 18, GW, 2), axis:'h'},
-  {...tileRect(68.2,52.25,GW-68.2,1.8),axis:'h'},
+  {...tileRect(19.375, 0, 3.25, GH), axis:'v', median:true, fourLane:true, center:21},
+  {...tileRect(22.625, 5.375, GW-22.625, 3.25), axis:'h', fourLane:true, center:7},
+  {...tileRect(0, 17.375, GW, 3.25), axis:'h', fourLane:true, center:19},
+  TRAM_EAST_ROAD,
   {...tileRect(89,54,1.8,GH-54),axis:'v'},
   {...tileRect(72,69,17,1.8),axis:'h'},
 ];
@@ -315,25 +361,30 @@ const FREIGHT_ROADS = [];
 // is reserved; a ramp must never cross a building or residential plot.
 const FREIGHT_OVERPASSES = [];
 const ONE_WAY_ROAD_LANES=[
-  {axis:'y',fixed:20.5,from:.5,to:GH-.5,heading:1},
-  {axis:'y',fixed:21.5,from:.5,to:GH-.5,heading:-1},
-  {axis:'x',fixed:6.5,from:20.5,to:GW-.5,heading:-1},
-  {axis:'x',fixed:7.5,from:20.5,to:GW-.5,heading:1},
-  {axis:'x',fixed:18.5,from:.5,to:GW-.5,heading:-1},
-  {axis:'x',fixed:19.5,from:.5,to:GW-.5,heading:1},
+  {axis:'y',fixed:20.5,from:.5,to:GH-.5,heading:1,roadCenter:21},
+  {axis:'y',fixed:21.5,from:.5,to:GH-.5,heading:-1,roadCenter:21},
+  {axis:'x',fixed:6.5,from:20.5,to:GW-.5,heading:-1,roadCenter:7},
+  {axis:'x',fixed:7.5,from:20.5,to:GW-.5,heading:1,roadCenter:7},
+  {axis:'x',fixed:18.5,from:.5,to:GW-.5,heading:-1,roadCenter:19},
+  {axis:'x',fixed:19.5,from:.5,to:GW-.5,heading:1,roadCenter:19},
+  {axis:'x',fixed:52.5,from:22,to:GW-.5,heading:-1},
+  {axis:'x',fixed:53.5,from:22,to:GW-.5,heading:1},
 ];
-const DELIVERY_LAYBY=tileRect(22.02,9.4,.82,2.15);
-const RIDE_DEPOT_BAY=tileRect(23.62,5.17,.76,1.15);
+const DELIVERY_LAYBY=tileRect(22.6,9.4,.42,2.15);
+const RIDE_DEPOT_BAY=tileRect(23.62,4.75,.76,1.85);
 const COURIER_TURNAROUNDS=[
-  tileRect(.2,18.4,.6,1.2),tileRect(GW-.8,18.4,.6,1.2),
-  tileRect(20.4,.2,1.2,.6),tileRect(20.4,GH-.8,1.2,.6),
+  tileRect(.2,17.45,.6,3.1),tileRect(GW-.8,17.45,.6,3.1),tileRect(GW-.8,5.45,.6,3.1),
+  tileRect(19.45,.2,3.1,.6),tileRect(19.45,GH-.8,3.1,.6),
+  tileRect(GW-.8,52.4,.6,1.2),
 ];
+const DELIVERY_ACCESS=tileRect(19.45,9.48,3.25,2.15);
+const SOUTH_LAKE_SERVICE_ROAD=tileRect(20.5,52.2,48.5,1.6);
 const SHIPPER_DRIVEWAYS=[
   RIDE_DEPOT_BAY,DELIVERY_LAYBY,...COURIER_TURNAROUNDS,
-  tileRect(34.13,6.5,.74,6.25), tileRect(42.13,6.5,.74,6.25),
-  tileRect(56.65,18.5,.7,7.25), tileRect(56.65,25.25,2.3,.5),
-  tileRect(58.05,25.5,.9,6), tileRect(75.55,18.5,.9,7.35),
-  tileRect(75.55,25,10,.85), tileRect(20.5,52.6,48.5,.8),
+  tileRect(34.13,5.45,.74,7.3), tileRect(42.13,5.45,.74,7.3),
+  tileRect(56.65,17.45,.7,8.3), tileRect(56.65,25.25,2.3,.5),
+  tileRect(58.05,25.5,.9,6), tileRect(75.55,17.45,.9,8.4),
+  tileRect(75.55,25,10,.85), SOUTH_LAKE_SERVICE_ROAD,
   tileRect(42.75,52.6,1.5,1.6),tileRect(68.2,37,2.1,17.5),
 ];
 const DIRT_PATHS = [
@@ -383,7 +434,7 @@ const DIRT_PATHS = [
   ...SHIPPER_DRIVEWAYS,
 ];
 const FISHING_SPOTS = [
-  {...mapPoint('Hồ lớn', 9.5, 20.6), water:LAKE, pool:{ro:50,tre:28,loc:16,chep:6}},
+  {...mapPoint('Hồ lớn', 9.5, 20.82), water:LAKE, pool:{ro:50,tre:28,loc:16,chep:6}},
   {...DOCK, water:RIVER, cast:{x:63.8*T,y:28*T}, pool:{ro:26,tre:26,loc:25,chep:16,lang:7}},
   {...mapPoint('Cầu gỗ', 65.6, 37.1), water:RIVER, cast:{x:65.6*T,y:40.3*T}, pool:{loc:23,chep:27,lang:32,tra:18}},
   {...LOTUS, water:LOTUS_POND, pool:{ro:30,tre:20,loc:18,chep:21,me:11}},
@@ -395,6 +446,7 @@ const DEST = [
   FARM_GATE, REALTY, ARCADE_HALL, mapPoint('Nhà của bạn', 4, 12.5),
   WHP, DUCK_DOOR, PUMP, ...NEIGHBOR_HOMES, TOWNHOUSE_POINT, VILLA_POINT, ...SHOPS, POST, FISHING_SPOTS[0], ...REGIONS,
   MOUNTAIN_GATE, MOUNTAIN_KIOSK, FLOAT_MARKET, TACKLE_SHOP, SEAFOOD_VENDOR, DOCK_FOOD_VENDOR, BOAT_RENTAL, FISHING_SPOTS[2], FISHING_SPOTS[6], ...BOAT_SPOTS, BOAT_MOOR,MARKET_MOOR,
+  ...TOWN_SERVICES,
 ];
 
 for (let c = 0; c < 48; c++) {
@@ -506,7 +558,7 @@ const SOLID = [
   EAST_LAGOON, tileRect(67.5,74,20.7,3.2), tileRect(91.6,74,2.4,3.2),
   DELTA_CHANNEL_MAIN,
   tileRect(43.5,43.5,3.5,8.5),tileRect(43.5,54,3.5,2.5),
-  tileRect(0, 32, 19.4, 3), tileRect(22.6, 32, 37.9, 3),
+  tileRect(0, 32, 19.15, 3), tileRect(22.85, 32, 37.65, 3),
   tileRect(60.5, 22, 7.5, 5), tileRect(60.5, 29, 7.5, 7),
   tileRect(60.5, 38, 7.5, SOUTH_BRIDGE.y/T-38),
   tileRect(60.5, (SOUTH_BRIDGE.y+SOUTH_BRIDGE.h)/T, 7.5, SOUTH_RICE_BRIDGE.y/T-(SOUTH_BRIDGE.y+SOUTH_BRIDGE.h)/T),
@@ -532,8 +584,8 @@ function pc(i) {
   return [(x + offset % FARM_BED_COLUMNS + .5) * T, (y + Math.floor(offset / FARM_BED_COLUMNS) + .5) * T];
 }
 
-const SW=[[19*T+3,0,T-3,GH*T],[22*T,0,T,GH*T],[22*T,5*T,GW*T-22*T,T],[22*T,8*T,GW*T-22*T,T],[0,17*T,GW*T,T],[0,20*T,GW*T,T]];
+const SW=[[19*T+3,0,.375*T-3,GH*T],[22.625*T,0,.375*T,GH*T],[22.625*T,4.65*T,GW*T-22.625*T,.725*T],[22.625*T,8.625*T,GW*T-22.625*T,.375*T],[0,17*T,GW*T,.375*T],[0,20.625*T,GW*T,.375*T]];
 const LAMPS=[];
-for(let y=2;y<GH;y+=5){if(y>=5&&y<=9||y>=17&&y<=21)continue;LAMPS.push([22.3*T,y*T],[19.8*T,y*T])}
-for(let x=24;x<GW-1;x+=5){if(x!==24)LAMPS.push([x*T,5.9*T]);LAMPS.push([x*T+2.5*T,8.3*T])}
-for(let x=2;x<GW-1;x+=5){if(x>=18&&x<=23)continue;LAMPS.push([x*T,17.9*T],[x*T+2.5*T,20.3*T])}
+for(let y=2;y<GH;y+=5){if(y>=4&&y<=9||y>=17&&y<=21)continue;LAMPS.push([22.8*T,y*T],[19.22*T,y*T])}
+for(let x=24;x<GW-1;x+=5){if(x!==24)LAMPS.push([x*T,5.22*T]);LAMPS.push([x*T+2.5*T,8.8*T])}
+for(let x=2;x<GW-1;x+=5){if(x>=18&&x<=23)continue;LAMPS.push([x*T,17.22*T],[x*T+2.5*T,20.8*T])}

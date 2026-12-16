@@ -16,6 +16,7 @@
     <div class="farm-alert" id="livestockHud" role="status" hidden></div>
     <div class="farm-alert" id="farmhandHud" role="status" hidden></div>
     <div class="farm-alert" id="planterHud" role="status" hidden></div>
+    <button class="b farm-alert" id="openPlantingOrder" type="button" hidden>Chọn cây và số ô gieo</button>
     <div id="renewalNotice" hidden><button class="b farm-alert" id="showWorkerRenewal" type="button">Hợp đồng hết hạn · Xem gia hạn</button></div>
     <div class="farm-alert delivery-status" id="deliveryHud" hidden></div>
     <div id="marketAlert" hidden><button class="b farm-alert delivery-status" id="marketGuide" type="button">Chợ nổi đang họp · Chỉ đường</button></div>
@@ -170,6 +171,40 @@
     <button class="b" id="closeNeighbor">Đứng dậy</button>
   </div>
 </div>
+<div id="petPanel" class="dialog-overlay" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="petTitle">
+    <h2 id="petTitle"></h2>
+    <p id="petJoy" role="status"></p>
+    <div class="checkout-actions">
+      <button class="b" id="playWithDog" type="button">Vuốt ve và chơi đùa</button>
+      <button class="b on" id="takeDogWalk" type="button">Dắt chó đi dạo</button>
+      <button class="b" id="closePetPanel" type="button">Đóng</button>
+    </div>
+  </div>
+</div>
+<div id="parkChat" class="dialog-overlay" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="parkChatTitle">
+    <h2 id="parkChatTitle"></h2>
+    <p class="neighbor-line" id="parkChatLine" role="status"></p>
+    <div class="warehouse-tabs" id="parkChatTopics"></div>
+    <button class="b panel-close" id="closeParkChat" type="button">Kết thúc trò chuyện</button>
+  </div>
+</div>
+<div id="drivingExam" class="dialog-overlay" hidden>
+  <div class="box driving-box" role="dialog" aria-modal="true" aria-labelledby="drivingTitle">
+    <h2 id="drivingTitle"></h2>
+    <p id="drivingMessage" role="status"></p>
+    <div id="drivingAnswers"></div>
+    <canvas id="practiceCanvas" width="560" height="280" aria-label="Sa hình tập lái" hidden></canvas>
+    <div id="practiceControls" class="checkout-actions" hidden>
+      <button class="b" data-drive="l" type="button" aria-label="Sang trái">←</button>
+      <button class="b" data-drive="u" type="button" aria-label="Đi lên">↑</button>
+      <button class="b" data-drive="d" type="button" aria-label="Đi xuống">↓</button>
+      <button class="b" data-drive="r" type="button" aria-label="Sang phải">→</button>
+    </div>
+    <button class="b panel-close" id="closeDrivingExam" type="button">Về quầy trường lái</button>
+  </div>
+</div>
 <div id="shop" hidden>
   <div class="box" role="dialog" aria-labelledby="shopTitle">
     <h2 id="shopTitle"></h2>
@@ -198,15 +233,27 @@
     <div id="planterRows"></div>
     <details class="planter-plan">
       <summary>Giao việc cho người gieo giống</summary>
-      <label>Hạt gieo <select id="planterSeed"></select></label>
       <label><input type="checkbox" id="planter_empty"> Tự cuốc đất nếu làm một mình</label>
       <label><input type="checkbox" id="planter_animals"> Thả con giống vào chuồng</label>
       <label><input type="checkbox" id="planter_fish"> Thả cá giống xuống ao</label>
-      <p class="panel-info">Khi thuê cả hai, người chăm cuốc đất và người gieo ưu tiên khu mới mua. Hạt giống lấy từ túi hoặc kho.</p>
+      <p class="panel-info">Người gieo sẽ hỏi bạn chọn cây và số ô trước mỗi đợt. Vật tư dùng từ túi và kho trước, phần thiếu được ghi vào hóa đơn cuối hợp đồng.</p>
     </details>
     <p class="panel-info">Gieo hạt, thu hoạch và thả giống để lên cấp, mở thêm gói đất và chuồng.</p>
     <div id="realtyRows"></div>
     <button class="b on panel-close" id="closeRealty">Rời văn phòng</button>
+  </div>
+</div>
+<div id="plantingOrder" class="dialog-overlay" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="plantingOrderTitle">
+    <h2 id="plantingOrderTitle">Giao việc gieo giống</h2>
+    <p id="plantingOrderInfo"></p>
+    <label class="delivery-form">Loại cây <select id="plantingSeed"></select></label>
+    <label class="delivery-form">Số ô <input id="plantingCount" type="number" min="1" step="1" inputmode="numeric"></label>
+    <p class="panel-info" id="plantingCost"></p>
+    <div class="checkout-actions">
+      <button class="b" id="closePlantingOrder" type="button">Để sau</button>
+      <button class="b on" id="confirmPlantingOrder" type="button">Gieo đợt này</button>
+    </div>
   </div>
 </div>
 <div id="workerRenewal" class="dialog-overlay" hidden>
@@ -215,6 +262,7 @@
     <p id="workerRenewalText"></p>
     <p class="panel-info" id="renewalBalance"></p>
     <div class="checkout-actions">
+      <button class="b" id="payWorkerBill" type="button" hidden>Trả tiền vật tư</button>
       <button class="b" id="declineWorker" type="button">Dừng hợp đồng</button>
       <button class="b on" id="renewWorker" type="button">Ký tiếp</button>
     </div>
@@ -256,6 +304,13 @@
     <h2 id="townTitle"></h2>
     <p id="townInfo"></p>
     <div id="townRows"></div>
+    <div id="bankControls" hidden>
+      <p id="bankBalance"></p>
+      <label class="delivery-form">Số tiền (đ) <input id="bankAmount" type="number" min="1" step="1" inputmode="numeric"></label>
+      <button class="b" id="bankDeposit" type="button">Gửi tiền</button>
+      <button class="b" id="bankWithdraw" type="button">Rút tiền</button>
+      <p id="bankReceipt" role="status"></p>
+    </div>
     <button class="b panel-close" id="marketSellAll" type="button" hidden>Bán hết hàng mang theo</button>
     <button class="b on panel-close" id="closeTown">Đóng</button>
   </div>
@@ -347,6 +402,9 @@
 <script src="farmhand.js"></script>
 <script src="homestead.js"></script>
 <script src="checkout.js"></script>
+<script src="town-services.js"></script>
+<script src="companions.js"></script>
+<script src="personal-vehicles.js"></script>
 <script src="delivery.js"></script>
 <script src="home-sales.js"></script>
 <script src="rides.js"></script>

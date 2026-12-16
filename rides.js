@@ -1,6 +1,6 @@
-const RIDE_HOME=mapPoint('Cổng nhà vườn',19.58,7.8);
+const RIDE_HOME=mapPoint('Cổng nhà vườn',19.28,7.8);
 const RIDE_STOPS={
-  town:{name:'Bến xe ở thị trấn',point:mapPoint('Bến xe ở thị trấn',24,5.5),drop:mapPoint('Quầy đón khách',24.67,5.55)},
+  town:{name:'Bến xe ở thị trấn',point:mapPoint('Bến xe ở thị trấn',24,5),drop:mapPoint('Quầy đón khách',24.67,5.15)},
   home:{name:'Nhà của bạn · xuống ngoài cổng',point:mapPoint('Lề đường trước cổng',20.5,7.5),drop:RIDE_HOME},
   restaurant:{name:SHOPS[1].n,point:mapPoint('Đường cạnh nhà hàng',34.5,6.5),drop:SHOPS[1]},
   pet:{name:SHOPS[3].n,point:mapPoint('Đường cạnh tiệm thú nuôi',26.5,18.5),drop:SHOPS[3]},
@@ -25,9 +25,14 @@ const RIDE_PICKUP_RADIUS=32;
 const RIDE_MIN_WAIT=20,RIDE_WAIT_BUFFER=12;
 let rideQuote=null,taxiTrip=null;
 const rideReturns=[],patrolRides=new Map();
+const patrolRouteFailures=new Map();
 
 function rideFleetReset(){
-  taxiTrip=null;rideReturns.length=0;patrolRides.clear();
+  taxiTrip=null;rideReturns.length=0;patrolRides.clear();patrolRouteFailures.clear();
+}
+
+function patrolTopologySignature(){
+  return String(isFloodSeason());
 }
 
 function availableRideCouriers(){
@@ -38,9 +43,17 @@ function availableRideCouriers(){
 function nextPatrolLeg(id){
   const previous=patrolRides.get(id),stops=RIDE_PATROLS[id];
   const index=previous?.patrolIndex??0;
+  if(patrolRouteFailures.get(id)===patrolTopologySignature())return;
   const from=stops[index],patrolIndex=(index+1)%stops.length,roadGoal=stops[patrolIndex];
+  const failureKey=patrolTopologySignature();
   const route=roadRoute(from,roadGoal,{traffic:roadTraffic().filter(actor=>actor!==previous)});
-  if(route)patrolRides.set(id,rideVehicle(route,{courierId:id,patrolIndex,roadGoal,waiting:true}));
+  if(route){
+    patrolRouteFailures.delete(id);
+    patrolRides.set(id,rideVehicle(route,{courierId:id,patrolIndex,roadGoal,waiting:true}));
+  }else{
+    patrolRouteFailures.set(id,failureKey);
+    patrolRides.delete(id);
+  }
 }
 
 function resumeCourierPatrol(id,from){
@@ -61,7 +74,7 @@ function fleetDispatches(points,traffic){
     const options={traffic:traffic.filter(other=>other!==actor),heading:junction?.heading??-1};
     const prefix=junction?{x:actor.x,y:actor.y}:from;
     for(const [index,route] of roadRoutes(from,stops,options)){
-      const dispatch=serviceRoute([prefix,...(route?.points||[from])],
+      const dispatch=serviceRoute(orthoRoutePoints([prefix,...(route?.points||[from])]),
         plannedRideTime(route)+Math.hypot(prefix.x-from.x,prefix.y-from.y)/VEHICLE_SPECS.motorbike.pace);
       const request={courierId,dispatch};
       if(!best.has(index)||plannedRideTime(dispatch)<plannedRideTime(best.get(index).dispatch))best.set(index,request);
@@ -225,7 +238,7 @@ function interruptedRideReturn(dispatch,progress,options,depot=RIDE_STOPS.town.p
   const back=roadRoute(turn,depot,{heading:junction?.heading??-1,...options});
   if(back===undefined)return null;
   const prefix=junction?[here]:roadRemainingPoints(dispatch,at);
-  return serviceRoute([...prefix,...(back?.points||[depot])]);
+  return serviceRoute(orthoRoutePoints([...prefix,...(back?.points||[depot])]));
 }
 
 function expireRidePickup(){

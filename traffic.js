@@ -1,11 +1,17 @@
 const CROSSINGS = [
-  {...tileRect(20,12.25,2,.65), axis:'h', crossing:true},
-  {...tileRect(32.2,18,.65,2), axis:'v', crossing:true},
+  {...tileRect(19.375,12.25,3.25,.65), axis:'h', crossing:true},
+  {...tileRect(32.2,17.375,.65,3.25), axis:'v', crossing:true},
 ];
-const TRAFFIC_ZONES = [tileRect(20,6,2,2),tileRect(20,18,2,2),...CROSSINGS,...COURIER_TURNAROUNDS];
+const DRIVEWAY_CROSSINGS=[tileRect(34.13,5.375,.74,3.6),tileRect(42.13,5.375,.74,3.6)];
+const TRAFFIC_ZONES = [
+  tileRect(19.375,5.375,4.0,3.25),tileRect(19.375,17.375,3.25,3.25),...CROSSINGS,...COURIER_TURNAROUNDS,
+  tileRect(56.65,17.375,.7,3.25),tileRect(75.55,17.375,.9,3.25),
+  ...DRIVEWAY_CROSSINGS,
+  tileRect(19.375,52.2,3.25,1.6),tileRect(42.9,52.2,1.2,1.9),tileRect(68.15,52.2,1.15,1.9),
+];
 const TRAFFIC_LIGHTS=[
-  {x:21*T,y:7*T,postX:22.45*T,postY:4.65*T,offset:0},
-  {x:21*T,y:19*T,postX:22.45*T,postY:16.65*T,offset:12},
+  {x:21*T,y:7*T,postX:22.92*T,postY:4.25*T,offset:0},
+  {x:21*T,y:19*T,postX:22.92*T,postY:16.25*T,offset:12},
 ];
 const TRAFFIC_LIGHT_CYCLE=24,TRAFFIC_LIGHT_GREEN=10,TRAFFIC_LIGHT_YELLOW=2;
 TRAFFIC_LIGHTS.forEach((light,index)=>{light.zone=TRAFFIC_ZONES[index];light.zone.light=light});
@@ -25,28 +31,30 @@ function pedestrianSignalAspect(light,vehicleAxis,time=t){
   return trafficLightAspect(light,vehicleAxis,time)==='red'?'green':'red';
 }
 const ROAD_MARKED_CROSSINGS=[
-  {x:22*T+6,y:6*T+4,w:24,h:2*T-8,axis:'v'},
-  {x:22*T+6,y:18*T+4,w:24,h:2*T-8,axis:'v'},
-  {x:20*T+4,y:8*T+4,w:2*T-8,h:22,axis:'h'},
-  {x:20*T+4,y:20*T+4,w:2*T-8,h:22,axis:'h'},
-  {x:29.85*T,y:6*T+4,w:24,h:2*T-8,axis:'v'},
-  {x:20*T+4,y:35.65*T,w:2*T-8,h:22,axis:'h'},
+  {x:22.625*T+6,y:5.375*T+4,w:24,h:3.25*T-8,axis:'v'},
+  {x:22.625*T+6,y:17.375*T+4,w:24,h:3.25*T-8,axis:'v'},
+  {x:19.375*T+4,y:8.625*T+4,w:3.25*T-8,h:22,axis:'h'},
+  {x:19.375*T+4,y:20.625*T+4,w:3.25*T-8,h:22,axis:'h'},
+  {x:29.85*T,y:5.375*T+4,w:24,h:3.25*T-8,axis:'v'},
+  {x:19.375*T+4,y:35.65*T,w:3.25*T-8,h:22,axis:'h'},
 ];
 const COLORS=['#d9534f','#3d7ea6','#e0a21b','#2f9c4a','#f4efe0','#7a5a9a','#e8743b'];
 const VEHICLE_SPECS={
   car:{length:20,width:10,pace:68,accel:48,brake:120},
+  truck:{length:28,width:12,pace:56,accel:38,brake:105},
   bicycle:{length:15,width:6,pace:35,accel:38,brake:92},
   motorbike:{length:16,width:7,pace:79,accel:65,brake:135},
   cyclo:{length:20,width:10,pace:28,accel:34,brake:88},
 };
+const isLargeVehicleKind=kind=>kind==='car'||kind==='truck';
 const FLEET=[
   ['car',0,.23],['motorbike',1,.82],['cyclo',2,.34],['car',3,.53],['bicycle',4,.58],
-  ['car',5,.34],['motorbike',6,.57],['bicycle',7,.27],['car',8,.44],
-  ['bicycle',0,.48],['cyclo',3,.38],['motorbike',2,.57],
+  ['truck',5,.34],['motorbike',6,.57],['bicycle',7,.27],['car',8,.44],
+  ['bicycle',0,.48],['cyclo',3,.38],['motorbike',2,.57],['truck',1,.64],['car',6,.28],
 ];
 const VEHICLES=[], PEDS=[];
 
-function trafficRoute(tiles,pedestrian=false,smooth=true){
+function trafficRoute(tiles,pedestrian=false,smooth=true,includeDriveways=true){
   const points=tiles.map(([x,y])=>({x:x*T,y:y*T}));
   const corners=[points[0]];
   for(let i=1;i<points.length-1;i++){
@@ -66,24 +74,35 @@ function trafficRoute(tiles,pedestrian=false,smooth=true){
   }
   corners.push(points.at(-1));
   let length=0;
-  const legs=corners.slice(1).map((b,i)=>{
+  const legs=[];
+  corners.slice(1).forEach((b,i)=>{
     const a=corners[i], dx=b.x-a.x,dy=b.y-a.y, span=Math.hypot(dx,dy);
-    const leg={x:a.x,y:a.y,dx:dx/span,dy:dy/span,start:length,end:length+span};
+    if(!span)return;
+    legs.push({x:a.x,y:a.y,dx:dx/span,dy:dy/span,start:length,end:length+span});
     length+=span;
-    return leg;
   });
   const route={legs,length,zones:[]};
-  for(const zone of pedestrian?CROSSINGS:TRAFFIC_ZONES){
+  const zoneList=pedestrian?[...CROSSINGS,...DRIVEWAY_CROSSINGS]:
+    includeDriveways?TRAFFIC_ZONES:TRAFFIC_ZONES.filter(z=>!DRIVEWAY_CROSSINGS.includes(z));
+  for(const zone of zoneList){
     // Keep the longest vehicle's nose outside a crossing while it waits.
-    const pad=pedestrian?10:42;
-    let entry=null;
+    // Stage walkers before the sidewalk bend so they leave room for people exiting.
+    let entry=null,reachedZone=false,exited=false;
     for(let distance=0;distance<route.length;distance+=3){
       const {x,y}=trafficPoint(route,distance);
-      const inside=x>=zone.x-pad&&x<=zone.x+zone.w+pad&&y>=zone.y-pad&&y<=zone.y+zone.h+pad;
-      if(inside)entry??=distance;
-      else if(entry!==null){
-        route.zones.push({zone,entry,exit:distance});
-        entry=null;
+      const inOuter=x>=zone.x-42&&x<=zone.x+zone.w+42&&y>=zone.y-42&&y<=zone.y+zone.h+42;
+      const inInner=x>=zone.x-30&&x<=zone.x+zone.w+30&&y>=zone.y-30&&y<=zone.y+zone.h+30;
+      if(entry===null){
+        if(inOuter&&!exited){entry=distance;reachedZone=inInner}
+        else if(!inOuter)exited=false;
+      }else{
+        reachedZone||=inInner;
+        const pad=reachedZone&&!pedestrian?30:42;
+        const inside=pad===30?inInner:inOuter;
+        if(!inside){
+          route.zones.push({zone,entry,exit:distance});
+          entry=null;reachedZone=false;exited=inOuter;
+        }
       }
     }
     if(entry!==null)route.zones.push({zone,entry,exit:route.length});
@@ -98,35 +117,66 @@ function trafficPoint(route,distance){
   return {x:leg.x+leg.dx*along,y:leg.y+leg.dy*along,dx:leg.dx,dy:leg.dy};
 }
 
-function trafficRouteOnPublicRoad(route){
+function trafficRouteOnPublicRoad(route,allowServiceRoads=false){
+  if(!route?.legs.length||!Number.isFinite(route.length))return false;
   for(let distance=0;distance<route.length;distance+=8){
     const {x,y}=trafficPoint(route,distance);
-    if(!vehicleOnDriveSurface(x,y,0))return false;
+    if(!vehicleOnDriveSurface(x,y,0,allowServiceRoads))return false;
   }
   const {x,y}=trafficPoint(route,route.length);
-  return vehicleOnDriveSurface(x,y,0);
+  return vehicleOnDriveSurface(x,y,0,allowServiceRoads);
 }
 
-const TRAFFIC_ROUTES = [
-  [[20.5,-2],[20.5,GH+2]], [[21.5,GH+2],[21.5,-2]],
-  [[-2,19.5],[GW+2,19.5]], [[GW+2,18.5],[-2,18.5]],
-  [[GW+2,6.5],[20.5,6.5],[20.5,GH+2]],
-  [[22.5,7.5],[GW+2,7.5]],
-  [[21.5,GH+2],[21.5,7.5],[GW+2,7.5]],
-  [[20.5,-2],[20.5,19.5],[GW+2,19.5]],
-  [[GW+2,18.5],[21.5,18.5],[21.5,-2]],
-].map(points=>trafficRoute(points));
-const ROAD_ONLY_TRAFFIC_ROUTES=TRAFFIC_ROUTES.filter(trafficRouteOnPublicRoad);
+const PUBLIC_DRIVE_SURFACES=[...ROADS,...FREIGHT_ROADS];
+const SERVICE_DRIVE_SURFACES=[...PUBLIC_DRIVE_SURFACES,...SHIPPER_DRIVEWAYS,DELIVERY_ACCESS];
+function buildClassTrafficRoutes(offset){
+  const xS=21-offset,xN=21+offset,y7W=7-offset,y7E=7+offset,y19W=19-offset,y19E=19+offset;
+  return [
+    [[xS,-2],[xS,GH+2]], [[xN,GH+2],[xN,-2]],
+    [[-2,y19E],[GW+2,y19E]], [[GW+2,y19W],[-2,y19W]],
+    [[GW+2,y7W],[xS,y7W],[xS,GH+2]],
+    [[xS,-2],[xS,y7E],[GW+2,y7E]],
+    [[xN,GH+2],[xN,y7E],[GW+2,y7E]],
+    [[xS,-2],[xS,y19E],[GW+2,y19E]],
+    [[GW+2,y19W],[xN,y19W],[xN,-2]],
+  ].map(points=>trafficRoute(points,false,true,false));
+}
+const LARGE_TRAFFIC_ROUTES=buildClassTrafficRoutes(FOUR_LANE_LARGE_OFFSET);
+const SMALL_TRAFFIC_ROUTES=buildClassTrafficRoutes(FOUR_LANE_SMALL_OFFSET);
+const TRAFFIC_ROUTES=LARGE_TRAFFIC_ROUTES;
+const ROAD_ONLY_LARGE_ROUTES=LARGE_TRAFFIC_ROUTES.filter(route=>trafficRouteOnPublicRoad(route));
+const ROAD_ONLY_SMALL_ROUTES=SMALL_TRAFFIC_ROUTES.filter(route=>trafficRouteOnPublicRoad(route));
+const ROAD_ONLY_TRAFFIC_ROUTES=ROAD_ONLY_LARGE_ROUTES;
+const routesForVehicle=vehicle=>isLargeVehicleKind(vehicle.kind)?ROAD_ONLY_LARGE_ROUTES:ROAD_ONLY_SMALL_ROUTES;
+
+// Keep the arrival and departure sides distinct even when two walkers turn around.
+function sidewalkRoute(points){
+  const segments=points.slice(1).map(([x,y],i)=>({dx:Math.sign(x-points[i][0]),dy:Math.sign(y-points[i][1])}));
+  const side=6/T;
+  const lane=points.map(([x,y],i)=>{
+    const before=segments[i-1],after=segments[i];
+    const dx=after?.dx||before?.dx||0,dy=after?.dy||before?.dy||0;
+    return [x-dy*side,y+dx*side];
+  });
+  const path=trafficRoute(lane,true);
+  const tiles=path.legs.map(leg=>[leg.x/T,leg.y/T]);
+  const [x,y]=points.at(-1),{dx,dy}=segments.at(-1);
+  for(let i=0;i<=12;i++){
+    const angle=Math.PI*i/12;
+    tiles.push([x+side*(dx*Math.sin(angle)-dy*Math.cos(angle)),y+side*(dy*Math.sin(angle)+dx*Math.cos(angle))]);
+  }
+  return {...trafficRoute(tiles,true,false),turnaroundAt:path.length};
+}
 
 const WALK_ROUTES = [
-  [[19.55,11.94],[19.55,12.575],[22.55,12.575],[22.55,16.55]],
-  [[24.5,17.5],[32.525,17.5],[32.525,20.5],[44.5,20.5]],
-  [[44.5,17.5],[32.525,17.5],[32.525,20.5],[24.5,20.5]],
-  [[25.8,5.72],[46,5.72]],
-  [[24,8.5],[46,8.5]],
-  [[4.5,20.55],[15.5,20.55]],
-  [[54.9,21],[54.9,24.5],[57.8,24.5],[57.8,28.5]],
-].map(points=>[trafficRoute(points,true),trafficRoute([...points].reverse(),true)]);
+  [[19.25,10.75],[19.25,12.575],[22.81,12.575],[22.81,16.55]],
+  [[24.5,17.19],[32.525,17.19],[32.525,20.81],[44.5,20.81]],
+  [[44.5,17.19],[32.525,17.19],[32.525,20.81],[24.5,20.81]],
+  [[25.8,5.05],[46,5.05]],
+  [[24,8.81],[46,8.81]],
+  [[4.5,20.81],[15.5,20.81]],
+  [[54.9,21],[54.9,24.5],[55.9,24.5],[55.9,28.5]],
+].map(points=>[sidewalkRoute(points),sidewalkRoute([...points].reverse())]);
 
 function trafficPose(actor){
   const {x,y,dx,dy}=trafficActorPoint(actor,actor.at);
@@ -136,7 +186,8 @@ function trafficPose(actor){
 
 function initTraffic(){
   for(const [i,[kind,routeIndex,preferred]] of FLEET.entries()){
-    const route=TRAFFIC_ROUTES[routeIndex],spec=VEHICLE_SPECS[kind];
+    const pool=isLargeVehicleKind(kind)?LARGE_TRAFFIC_ROUTES:SMALL_TRAFFIC_ROUTES;
+    const route=pool[routeIndex],spec=VEHICLE_SPECS[kind];
     if(!route||!trafficRouteOnPublicRoad(route))continue;
     const spots=[preferred,.25,.46,.66,.83,.12].map(fraction=>fraction*route.length);
     const at=spots.find(distance=>{
@@ -146,14 +197,15 @@ function initTraffic(){
     });
     if(at===undefined)continue;
     const vehicle={kind,spec,route,at,pace:spec.pace+(i%3-1)*3,speed:0,travel:0,
-      c:COLORS[i%COLORS.length],braking:false,turn:0,waitForPlayer:0,elevated:Boolean(route.elevated)};
+      c:COLORS[i%COLORS.length],braking:false,turn:0,waitForPlayer:0,elevated:Boolean(route.elevated),
+      model:kind==='truck'&&i%2?{bed:'flat'}:undefined};
     trafficPose(vehicle);VEHICLES.push(vehicle);
   }
   for(const [i,routes] of WALK_ROUTES.entries()){
     for(const [j,route] of routes.entries()){
       const ped={ped:true,routes,route,at:0,pace:29+(i+j)%4*4,speed:0,idle:.4+j,
         c:COLORS[(i+j+2)%COLORS.length],hat:j?'#3a3a5a':'#e6c75a',phase:i+j,walk:0,
-        yieldOffset:0,elevated:Boolean(route.elevated)};
+        elevated:Boolean(route.elevated)};
       trafficPose(ped);PEDS.push(ped);
     }
   }
@@ -165,24 +217,34 @@ function nextTrafficZone(actor){
 
 function trafficGap(actor,obstacles){
   let gap=Infinity;
+  const passing=!actor.ped&&actor.overtake&&Math.abs(actor.overtake.lateral??actor.overtake.offset??0)>8;
   for(const other of obstacles){
     if(other===actor)continue;
     const x=other.x-actor.x,y=other.y-actor.y;
     const ahead=x*actor.dx+y*actor.dy, lateral=Math.abs(x*actor.dy-y*actor.dx);
     const sameKind=other.route&&Boolean(other.ped)===Boolean(actor.ped);
     if(sameKind&&actor.dx*other.dx+actor.dy*other.dy<.55)continue;
-    const side=actor.ped?11:actor.spec.width+(other.spec?other.spec.width-3:9);
+    const merging=!actor.ped&&other.overtake&&ahead>0&&other.at>=other.overtake.merge&&
+      Math.sign((x*actor.dy-y*actor.dx)*(other.overtake.offset||0))>=0;
+    const otherWidth=other.spec?other.spec.width:pedestrianFootprint.width;
+    const side=merging?actor.spec.width+otherWidth+8:actor.ped?11:
+      passing?actor.spec.width+otherWidth+2:actor.spec.width+(other.spec?other.spec.width-3:otherWidth+2);
     if(ahead<=0||lateral>=side)continue;
-    const clearance=actor.ped?16:actor.spec.length+(other.spec?other.spec.length+9:14);
+    const clearance=actor.ped?16:actor.spec.length+(other.spec?other.spec.length+9:14)+(merging?18:0);
     gap=Math.min(gap,Math.max(0,ahead-clearance));
   }
   return gap;
 }
 
-function moveTraffic(actor,limit,dt,acceleration,brake){
+function moveTraffic(actor,limit,dt,acceleration,brake,obstacles=[]){
   const safeSpeed=Math.min(actor.pace,Math.sqrt(2*brake*limit));
   const next=Math.max(actor.speed-brake*dt,Math.min(actor.speed+acceleration*dt,safeSpeed));
-  const step=Math.min(limit,actor.route.length-actor.at,next*dt);
+  let step=Math.min(limit,actor.route.length-actor.at,next*dt);
+  if(step>0){
+    const nextPoint=trafficActorPoint(actor,actor.at+step);
+    if((actor.roadMeeting&&!meetingPointClear(actor,nextPoint,actor.roadMeeting.meeting.room))||
+      obstacles.some(other=>trafficMoveBlocked(actor,nextPoint,other)))step=0;
+  }
   actor.braking=safeSpeed<actor.speed-2||safeSpeed<5;
   actor.speed=step/dt;
   actor.at+=step;
@@ -196,18 +258,30 @@ function trafficHalfSize(point,spec=pedestrianFootprint){
   return {x:x*spec.length+y*spec.width,y:y*spec.length+x*spec.width};
 }
 
-function trafficOverlaps(point,spec,obstacle){
-  const a=trafficHalfSize(point,spec),b=trafficHalfSize(obstacle,obstacle.spec);
-  const dx=obstacle.x-point.x,dy=obstacle.y-point.y;
-  if(Math.abs(dx)>=a.x+b.x+3||Math.abs(dy)>=a.y+b.y+3)return false;
-  const ux=point.dx??1,uy=point.dy??0;
-  if(Math.abs(ux)>.05&&Math.abs(uy)>.05){
-    const s=spec||pedestrianFootprint;
-    const ax=Math.abs(ux),ay=Math.abs(uy);
-    const along=Math.abs(dx*ux+dy*uy),lat=Math.abs(dx*-uy+dy*ux);
-    if(along>=s.length+ax*b.x+ay*b.y+3||lat>=s.width+ay*b.x+ax*b.y+3)return false;
+function trafficOverlapDepth(point,spec=pedestrianFootprint,obstacle){
+  const target=obstacle.spec||pedestrianFootprint;
+  if(spec===pedestrianFootprint&&target===pedestrianFootprint){
+    return 12-Math.hypot(obstacle.x-point.x,obstacle.y-point.y);
   }
-  return true;
+  const a=trafficHalfSize(point,spec),b=trafficHalfSize(obstacle,target);
+  const dx=obstacle.x-point.x,dy=obstacle.y-point.y;
+  const box=Math.min(a.x+b.x+3-Math.abs(dx),a.y+b.y+3-Math.abs(dy));
+  if(box<=0)return box;
+  const ax=point.dx??1,ay=point.dy??0,bx=obstacle.dx??1,by=obstacle.dy??0;
+  if((!ax||!ay)&&(!bx||!by))return box;
+  const parallel=Math.abs(ax*bx+ay*by),cross=Math.abs(ax*by-ay*bx);
+  return Math.min(box,
+    spec.length+parallel*target.length+cross*target.width+3-Math.abs(dx*ax+dy*ay),
+    spec.width+cross*target.length+parallel*target.width+3-Math.abs(-dx*ay+dy*ax),
+    target.length+parallel*spec.length+cross*spec.width+3-Math.abs(dx*bx+dy*by),
+    target.width+cross*spec.length+parallel*spec.width+3-Math.abs(-dx*by+dy*bx));
+}
+const trafficOverlaps=(point,spec,obstacle)=>trafficOverlapDepth(point,spec,obstacle)>0;
+
+function trafficMoveBlocked(actor,point,other){
+  if(!other||other===actor)return false;
+  const depth=trafficOverlapDepth(point,actor.spec,other);
+  return depth>0&&depth>=trafficOverlapDepth(actor,actor.spec,other)-1e-6;
 }
 
 function roadVehicles(){
@@ -221,7 +295,7 @@ function playerBlockedByVehicle(x,y,vehicles=roadVehicles()){
 
 function serviceVehicleClear(point,spec){
   const delivery=deliveryActors();
-  return ![C,...PEDS,...VEHICLES,...rideRoadVehicles(),delivery.vehicle,delivery.courier,farmhandPose(),farmhandPose('planter')].some(other=>
+  return ![C,...PEDS,...VEHICLES,...rideRoadVehicles(),personalRide,delivery.vehicle,delivery.courier,farmhandPose(),farmhandPose('planter')].some(other=>
     other&&other!==point&&trafficOverlaps(point,spec,other));
 }
 
@@ -232,125 +306,84 @@ function trafficClearDistance(actor,obstacles){
   if(!nearby.length)return Infinity;
   for(let distance=Math.min(2,horizon),previous=0;distance>0;){
     const point=trafficActorPoint(actor,actor.at+distance);
-    if(nearby.some(other=>trafficOverlaps(point,actor.spec,other)))return previous;
+    if(nearby.some(other=>trafficMoveBlocked(actor,point,other)))return previous;
     if(distance===horizon)break;
     previous=distance;distance=Math.min(horizon,distance+2);
   }
   return Infinity;
 }
 
-function vehicleOnDriveSurface(x,y,pad=4){
+function vehicleOnDriveSurface(x,y,pad=4,allowServiceRoads=false){
+  if(!Number.isFinite(x)||!Number.isFinite(y))return false;
+  if(x>1*T&&x<19*T&&y>T&&y<17*T)return false;
   if(x<0||y<0||x>GW*T||y>GH*T)return true;
-  return [...ROADS,...FREIGHT_ROADS].some(r=>
-    x-pad>=r.x&&x+pad<=r.x+r.w&&y-pad>=r.y&&y+pad<=r.y+r.h);
+  const surfaces=allowServiceRoads?SERVICE_DRIVE_SURFACES:PUBLIC_DRIVE_SURFACES;
+  return surfaces.some(r=>x-pad>=r.x&&x+pad<=r.x+r.w&&y-pad>=r.y&&y+pad<=r.y+r.h);
 }
 
-function trafficYieldTarget(actor,obstacles,roadObstacles){
-  if(!actor.route||actor.overtake)return 0;
-  const spec=actor.spec||pedestrianFootprint;
-  if((actor.officerYield||0)>t){
-    const base=trafficActorPoint({...actor,yieldOffset:0},actor.at);
-    const shift=actor.ped?11:13;
-    for(const cand of [shift,-shift]){
-      const sx=base.x-base.dy*cand,sy=base.y+base.dx*cand;
-      if(blockedOutside(sx,sy))continue;
-      if(!actor.ped&&!vehicleOnDriveSurface(sx,sy,spec.width-3))continue;
-      return cand;
-    }
+function routeQueueCost(route,at,spec,nearby){
+  let cost=0;
+  const end=Math.min(route.length,at+9*T);
+  for(let along=at+14;along<=end;along+=14){
+    const point=trafficPoint(route,along);
+    if(nearby.some(other=>trafficOverlaps(point,spec,other)))cost+=1-(along-at)/(12*T);
   }
-  const maxCheck=actor.ped?42:96;
-  const cur=actor.yieldOffset||0;
-  let blocker=null,bestAhead=Infinity,alongside=false;
-  for(const other of obstacles){
-    if(!other||other===actor)continue;
-    const dx=other.x-actor.x,dy=other.y-actor.y;
-    const ahead=dx*actor.dx+dy*actor.dy,lat=Math.abs(dx*actor.dy-dy*actor.dx);
-    const otherW=other.spec?other.spec.width:6,otherL=other.spec?other.spec.length:6;
-    if(ahead<=-spec.length-otherL-8||ahead>maxCheck+otherL)continue;
-    if(lat>=spec.width+otherW+15)continue;
-    if(ahead<=0){alongside=true;continue}
-    if(lat>=spec.width+otherW+6)continue;
-    const oncoming=other.dx!==undefined&&(actor.dx*(other.dx||0)+actor.dy*(other.dy||0)<-.45);
-    const slowOrStatic=!other.spec||(other.speed||0)<Math.max(4,(actor.pace||30)*.45);
-    if((oncoming||slowOrStatic)&&ahead<bestAhead){bestAhead=ahead;blocker={other,oncoming}}
-  }
-  if(!blocker)return alongside?cur:0;
-  if(!actor.ped&&reservationGap(actor)<24)return cur;
-  const base=trafficActorPoint({...actor,yieldOffset:0},actor.at);
-  const shift=actor.ped?10:blocker.oncoming?11:(spec.width<=7?11:13);
-  const candidates=blocker.oncoming?[shift,-shift]:[-shift,shift];
-  for(const cand of candidates){
-    const sx=base.x-base.dy*cand,sy=base.y+base.dx*cand;
-    const ax=sx+base.dx*18,ay=sy+base.dy*18;
-    if(blockedOutside(sx,sy)||blockedOutside(ax,ay))continue;
-    if(actor.ped&&playerBlockedByVehicle(sx,sy,roadObstacles))continue;
-    if(!actor.ped){
-      if(!vehicleOnDriveSurface(sx,sy,spec.width-2)||!vehicleOnDriveSurface(ax,ay,spec.width-2))continue;
-      const probe={x:sx,y:sy,dx:base.dx,dy:base.dy};
-      if(roadObstacles.some(other=>other!==actor&&other!==blocker.other&&trafficOverlaps(probe,spec,other)))continue;
-    }
-    return cand;
-  }
-  return cur;
+  return cost;
 }
 
-function stepTrafficYield(actor,obstacles,roadObstacles,dt){
-  const target=trafficYieldTarget(actor,obstacles,roadObstacles);
-  const cur=actor.yieldOffset||0;
-  const diff=target-cur;
-  if(Math.abs(diff)<.1){actor.yieldOffset=target;return}
-  const rate=(target===0?20:28)*dt;
-  actor.yieldOffset=cur+Math.sign(diff)*Math.min(Math.abs(diff),rate);
-  trafficPose(actor);
-}
-
-function rerouteStuckVehicle(vehicle,obstacles,force=false){
-  if(!force&&((vehicle.jamTime||0)<5||reservationGap(vehicle)<20))return false;
-  if(t<(vehicle.nextReroute||0)&&!force)return false;
-  vehicle.nextReroute=t+2;
-  for(const candRoute of ROAD_ONLY_TRAFFIC_ROUTES){
-    if(candRoute===vehicle.route)continue;
-    for(const leg of candRoute.legs){
-      const len=leg.end-leg.start;
-      if(len<24)continue;
-      const proj=((vehicle.x-leg.x)*leg.dx+(vehicle.y-leg.y)*leg.dy);
-      if(proj<8||proj>len-24)continue;
-      const px=leg.x+leg.dx*proj,py=leg.y+leg.dy*proj;
-      if(Math.hypot(px-vehicle.x,py-vehicle.y)>36)continue;
-      const candAt=leg.start+proj;
-      const probe={...vehicle,route:candRoute,at:candAt,overtake:null,yieldOffset:0,x:px,y:py,dx:leg.dx,dy:leg.dy};
-      if(obstacles.some(other=>other&&other!==vehicle&&trafficOverlaps(probe,vehicle.spec,other)))continue;
-      if(trafficClearDistance(probe,obstacles)>42){
-        vehicle.route=candRoute;vehicle.elevated=Boolean(candRoute.elevated);
-        vehicle.at=candAt;vehicle.overtake=null;vehicle.yieldOffset=0;vehicle.jamTime=0;
-        trafficPose(vehicle);
-        return true;
-      }
+function chooseOpenTrafficRoute(actor,obstacles){
+  if(actor.overtake||actor.speed>actor.pace*.6||t<(actor.checkRouteAt||0)||nearRoadBridge(actor.x,actor.y))return;
+  actor.checkRouteAt=t+.6;
+  const span=nextTrafficZone(actor);
+  if(!span||span.entry<actor.at-.01||span.entry-actor.at>8*T)return;
+  const nearby=obstacles.filter(other=>other&&other!==actor&&(other.speed||0)<12&&Math.hypot(other.x-actor.x,other.y-actor.y)<10*T);
+  if(!nearby.length)return;
+  let best=routeQueueCost(actor.route,actor.at,actor.spec,nearby);
+  if(best<1)return;
+  for(const route of routesForVehicle(actor)){
+    if(route===actor.route)continue;
+    for(const leg of route.legs){
+      if(leg.dx!==actor.dx||leg.dy!==actor.dy)continue;
+      const x=actor.x-leg.x,y=actor.y-leg.y,along=x*leg.dx+y*leg.dy;
+      if(Math.abs(x*leg.dy-y*leg.dx)>1e-5||along<0||along>=leg.end-leg.start)continue;
+      const at=leg.start+along;
+      if(route.zones.some(s=>at>s.entry+.01&&at<s.exit))continue;
+      const cost=routeQueueCost(route,at,actor.spec,nearby);
+      if(cost+1>=best)continue;
+      actor.route=route;actor.at=at;actor.checkRouteAt=t+4;best=cost;
     }
   }
-  return false;
 }
+
+const pedOnRoad=ped=>PED_CROSSING_SURFACES.some(r=>pointInRect(ped,r,0))||
+  ROADS.some(r=>ped.x>r.x+4&&ped.x<r.x+r.w-4&&ped.y>r.y+4&&ped.y<r.y+r.h-4);
 
 function updateTraffic(dt){
   if(dt<=0)return;
   const delivery=deliveryActors(),serviceVehicles=[...rideRoadVehicles(),delivery.vehicle].filter(Boolean);
-  const onFoot=!scene&&!boating&&!taxiTrip?.passenger;
+  const onFoot=!scene&&!boating&&!taxiTrip?.passenger&&!personalRide;
   const people=onFoot?[P,C]:[C];
   const movingVehicles=[...VEHICLES,...serviceVehicles.filter(actor=>!actor.parked)];
-  const roadObstacles=[...VEHICLES,...serviceVehicles];
-  const obstacles=[...people,...PEDS,...roadObstacles];
+  const roadObstacles=[...VEHICLES,...serviceVehicles,...(personalRide?[personalRide]:[])];
+  const roadPeds=PEDS.filter(pedOnRoad);
+  const sidewalkObstacles=[...people,...PEDS,delivery.courier].filter(Boolean);
+  const fullPedObstacles=[...sidewalkObstacles,...roadObstacles];
+  const obstacles=[...people,...roadPeds,...roadObstacles,delivery.courier].filter(Boolean);
   updateTrafficControl([...movingVehicles,...PEDS],obstacles,dt);
+  planRoadMeetings(serviceVehicles.filter(actor=>!actor.parked),obstacles);
   for(const ped of PEDS){
     ped.idle=Math.max(0,ped.idle-dt);
     if(!ped.idle){
-      stepTrafficYield(ped,[...people,...PEDS],roadObstacles,dt);
-      const gap=trafficGap(ped,[...people,...PEDS]);
-      const pedLimit=(ped.officerYield||0)>t?0:Math.min(gap,reservationGap(ped),trafficClearDistance(ped,roadObstacles));
-      moveTraffic(ped,pedLimit,dt,95,110);
+      const pedObs=pedOnRoad(ped)?fullPedObstacles:sidewalkObstacles;
+      const permission=reservationGap(ped);
+      let space=trafficClearDistance(ped,pedObs);
+      if(space<10&&permission>8&&trySidewalkDetour(ped,pedObs))space=trafficClearDistance(ped,pedObs);
+      if(!stepSidewalkDetour(ped,dt,pedObs))moveTraffic(ped,Math.min(permission,space),dt,95,110,pedObs);
+      if(ped.detour&&ped.at>=ped.detour.end)ped.detour=null;
       if(ped.at>=ped.route.length){
         ped.route=ped.routes.find(route=>route!==ped.route);
         ped.elevated=Boolean(ped.route.elevated);
-        ped.at=0;ped.speed=0;ped.yieldOffset=0;ped.idle=1+(ped.phase%3)*.6;
+        ped.at=0;ped.speed=0;ped.idle=1+(ped.phase%3)*.6;
         trafficPose(ped);
       }
     }
@@ -358,24 +391,21 @@ function updateTraffic(dt){
   }
   for(const vehicle of VEHICLES){
     if(vehicle.at>=vehicle.route.length){
-      const route=ROAD_ONLY_TRAFFIC_ROUTES[Math.floor(Math.random()*ROAD_ONLY_TRAFFIC_ROUTES.length)];
+      const pool=routesForVehicle(vehicle);
+      const route=pool[Math.floor(Math.random()*pool.length)];
       if(!route)continue;
       const point=trafficPoint(route,0);
       if(VEHICLES.some(other=>other!==vehicle&&Math.hypot(other.x-point.x,other.y-point.y)<vehicle.spec.length+other.spec.length+30)||
         roadObstacles.some(other=>trafficOverlaps(point,vehicle.spec,other)))continue;
-      vehicle.route=route;vehicle.elevated=Boolean(route.elevated);vehicle.at=0;vehicle.speed=0;vehicle.yieldOffset=0;vehicle.overtake=null;vehicle.jamTime=0;trafficPose(vehicle);
+      vehicle.route=route;vehicle.elevated=Boolean(route.elevated);vehicle.at=0;vehicle.speed=0;vehicle.overtake=null;vehicle.jamTime=0;trafficPose(vehicle);
     }
-    const guided=(vehicle.officerGuided||0)>t;
-    const effObstacles=guided?obstacles.filter(other=>other===vehicle||!((other.officerYield||0)>t)):obstacles;
-    updateOvertake(vehicle,effObstacles,dt);
-    stepTrafficYield(vehicle,effObstacles,roadObstacles,dt);
-    if(!guided&&vehicle.speed<2.5)rerouteStuckVehicle(vehicle,obstacles,false);
-    else if(guided&&vehicle.speed<2.5&&(vehicle.jamTime||0)>=31)rerouteStuckVehicle(vehicle,obstacles,true);
-    const gap=trafficGap(vehicle,effObstacles);
-    const stop=guided?Infinity:reservationGap(vehicle);
-    const limit=(vehicle.officerYield||0)>t&&!guided?0:Math.min(gap,stop,trafficClearDistance(vehicle,effObstacles));
-    moveTraffic(vehicle,limit,dt,vehicle.spec.accel,vehicle.spec.brake);
-    finishOvertakeStep(vehicle);
+    chooseOpenTrafficRoute(vehicle,obstacles);
+    updateOvertake(vehicle,obstacles,dt);
+    stepOvertakePullout(vehicle,obstacles,dt);
+    const gap=trafficGap(vehicle,obstacles);
+    const limit=Math.min(gap,reservationGap(vehicle),trafficClearDistance(vehicle,obstacles));
+    moveTraffic(vehicle,limit,dt,vehicle.spec.accel,vehicle.spec.brake,obstacles);
+    finishOvertakeStep(vehicle,obstacles);
     if(!scene&&vehicle.speed<2&&trafficGap(vehicle,[P])<2){
       if(vehicle.waitForPlayer<2.5&&vehicle.waitForPlayer+dt>=2.5){
         sfx(vehicle.kind==='bicycle'||vehicle.kind==='cyclo'?'bell':'honk');
@@ -393,15 +423,13 @@ function updateTraffic(dt){
     if(!service||service.parked)continue;
     const blockers=service===taxiTrip?obstacles.filter(other=>other!==P):obstacles;
     const nearby=[...blockers,delivery.courier,...workers];
-    const guided=(service.officerGuided||0)>t;
-    const effNearby=guided?nearby.filter(other=>other===service||!((other.officerYield||0)>t)):nearby;
-    updateOvertake(service,effNearby,dt);
-    stepTrafficYield(service,effNearby,roadObstacles,dt);
-    const gap=trafficClearDistance(service,effNearby);
-    const stop=guided?Infinity:reservationGap(service);
-    const limit=(service.officerYield||0)>t&&!guided?0:Math.min(gap,stop);
-    moveTraffic(service,limit,dt,service.spec.accel,service.spec.brake);
-    finishOvertakeStep(service);
+    updateOvertake(service,nearby,dt);
+    stepOvertakePullout(service,nearby,dt);
+    const limit=Math.min(reservationGap(service),trafficClearDistance(service,nearby));
+    if(!stepRoadMeeting(service,serviceVehicles,nearby,dt)){
+      moveTraffic(service,limit,dt,service.spec.accel,service.spec.brake,nearby);
+    }
+    finishOvertakeStep(service,nearby);
     replanServiceRoad(service,[...blockers,delivery.courier],dt);
     if(service.shipment)recordShipmentRoad(service);
   }

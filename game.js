@@ -1,20 +1,21 @@
 const CROPS={
-  lua:{n:'Lúa',e:'🌾',cost:2,pack:8,time:45,price:28},
-  carot:{n:'Cà rốt',e:'🥕',cost:3,pack:12,time:60,price:44},
-  cachua:{n:'Cà chua',e:'🍅',cost:4,pack:15,time:75,price:58},
-  dua:{n:'Dưa hấu',e:'🍉',cost:8,pack:32,time:130,price:145},
-  bap:{n:'Bắp',e:'🌽',cost:4,pack:17,time:70,price:67,col:'#f0c63c'},
-  khoai:{n:'Khoai lang',e:'🍠',cost:3,pack:13,time:65,price:51,col:'#b5651d'},
-  ot:{n:'Ớt',e:'🌶️',cost:5,pack:19,time:85,price:84,col:'#e23b2e'},
-  dau:{n:'Dâu tây',e:'🍓',cost:6,pack:24,time:100,price:115,col:'#e8416a'},
-  catim:{n:'Cà tím',e:'🍆',cost:6,pack:23,time:90,price:98,col:'#7a3d9a'},
-  bi:{n:'Bí đỏ',e:'🎃',cost:10,pack:39,time:145,price:175,col:'#e8861e'},
+  lua:{n:'Lúa',e:'🌾',cost:2,pack:8,time:75,price:42},
+  carot:{n:'Cà rốt',e:'🥕',cost:3,pack:12,time:95,price:66},
+  cachua:{n:'Cà chua',e:'🍅',cost:4,pack:15,time:120,price:87},
+  dua:{n:'Dưa hấu',e:'🍉',cost:8,pack:32,time:205,price:218},
+  bap:{n:'Bắp',e:'🌽',cost:4,pack:17,time:110,price:101,col:'#f0c63c'},
+  khoai:{n:'Khoai lang',e:'🍠',cost:3,pack:13,time:105,price:77,col:'#b5651d'},
+  ot:{n:'Ớt',e:'🌶️',cost:5,pack:19,time:135,price:126,col:'#e23b2e'},
+  dau:{n:'Dâu tây',e:'🍓',cost:6,pack:24,time:160,price:173,col:'#e8416a'},
+  catim:{n:'Cà tím',e:'🍆',cost:6,pack:23,time:145,price:147,col:'#7a3d9a'},
+  bi:{n:'Bí đỏ',e:'🎃',cost:10,pack:39,time:225,price:263,col:'#e8861e'},
 };
 const LEGACY_CROP_TIMES={lua:20,carot:28,cachua:35,dua:60,bap:32,khoai:30,ot:38,dau:45,catim:42,bi:70};
-const SEEDS_PER_PACK=5,FERTILIZER_STAGES=[.25,.55],SPRAY_STAGE=.75;
+const PREVIOUS_CROP_TIMES={lua:45,carot:60,cachua:75,dua:130,bap:70,khoai:65,ot:85,dau:100,catim:90,bi:145};
+const CROP_RULES=2,SEEDS_PER_PACK=5,FERTILIZER_STAGE=.25,SPRAY_STAGE=.75;
 const CROP_TOOLS={
-  fert:{key:'F',icon:'🪴',name:'Phân hữu cơ',action:'Bón phân'},
-  spray:{key:'X',icon:'🧴',name:'Thuốc trừ sâu',action:'Xịt thuốc'},
+  fert:{key:'F',icon:'🪴',name:'Phân hữu cơ',action:'Bón phân',price:4},
+  spray:{key:'X',icon:'🧴',name:'Thuốc trừ sâu',action:'Xịt thuốc',price:3},
 };
 const KEYS=Object.keys(CROPS),FRY={cost:15,time:45,price:60,max:4},FEED=4,WATER=14,FED=20;
 const SAVE_KEY = 'nongtrai_v2', GUAVA_PRICE = 16, GUAVA_REGROW = 45;
@@ -30,37 +31,39 @@ let dockFoodEnergyStamp=-1;
 let pumpStamp='', pumpPulseUntil=0;
 const emptyPlot = () => ({s:1,c:null,p:0,w:0,f:0,sprayed:false});
 
-function loadPlot(raw){
+function loadPlot(raw,rules){
   if(raw?.s===2)return {...emptyPlot(),s:2};
   if(raw?.s!==3||!Object.hasOwn(CROPS,raw.c))return emptyPlot();
   const duration=CROPS[raw.c].time;
   const plot={...emptyPlot(),s:3,c:raw.c,w:Number.isFinite(raw.w)?Math.max(0,Math.min(raw.w,WATER)):0};
   if(typeof raw.sprayed==='boolean'){
-    plot.f=Number.isInteger(raw.f)?Math.max(0,Math.min(raw.f,FERTILIZER_STAGES.length)):0;
+    plot.f=raw.f>0?1:0;
     plot.sprayed=raw.sprayed;
-    plot.p=Number.isFinite(raw.p)?Math.max(0,Math.min(raw.p,cropGrowthLimit(plot))):0;
+    const progress=rules===CROP_RULES?raw.p:raw.p/PREVIOUS_CROP_TIMES[raw.c]*duration;
+    plot.p=Number.isFinite(progress)?Math.max(0,Math.min(progress,cropGrowthLimit(plot))):0;
   }else{
     const progress=Number.isFinite(raw.p)?Math.max(0,Math.min(raw.p/LEGACY_CROP_TIMES[raw.c],1)):0;
     plot.p=progress*duration;
-    plot.f=Math.max(raw.f?1:0,FERTILIZER_STAGES.filter(stage=>progress>stage).length);
+    plot.f=Number(Boolean(raw.f)||progress>FERTILIZER_STAGE);
     plot.sprayed=progress>SPRAY_STAGE;
+    plot.p=Math.min(plot.p,cropGrowthLimit(plot));
   }
   return plot;
 }
 
 function cropGrowthLimit(plot){
-  const stage=FERTILIZER_STAGES[plot.f]??(plot.sprayed?1:SPRAY_STAGE);
+  const stage=plot.f?(plot.sprayed?1:SPRAY_STAGE):FERTILIZER_STAGE;
   return CROPS[plot.c].time*stage;
 }
 
 function cropCareNeeded(plot){
   if(plot.p<cropGrowthLimit(plot))return null;
-  if(plot.f<FERTILIZER_STAGES.length)return 'fert';
+  if(!plot.f)return 'fert';
   return plot.sprayed?null:'spray';
 }
 
 function cropReady(plot){
-  return plot.s===3&&plot.p>=CROPS[plot.c].time&&plot.f===FERTILIZER_STAGES.length&&plot.sprayed;
+  return plot.s===3&&plot.p>=CROPS[plot.c].time&&plot.f>0&&plot.sprayed;
 }
 
 function cropSupplyCount(item,includeStored=false){
@@ -82,10 +85,10 @@ function fresh(){
   return {
     money:60, seeds:{lua:3}, items:{...fishFry,...young,feed:2,fert:6,spray:3,energyDrink:0,frogNet:0,frog:0}, crops:{},
     fish:0, egg:0, goatMilk:0, wild:0, caLinh:0, guava:0, guavaReadyAt:0, clock:0, en:100, store:{},
-    deliveries:{day:0,ids:[]}, pumpOwned:false, angling:freshAngling(),
-    upgrades, guardDog:false, arcade:{}, homeMealDay:0, neighborTrades:{}, deliveryOrder:null, homeSale:null, rideBooking:null, duckReleaseDay:0,
+    deliveries:{day:0,ids:[]}, pumpOwned:false, angling:freshAngling(),services:loadTownServices(),
+    upgrades, guardDog:false, pets:loadPets(),garage:loadPersonalGarage(),arcade:{}, homeMealDay:0, neighborTrades:{}, deliveryOrder:null, homeSale:null, rideBooking:null, duckReleaseDay:0,
     boating:false,boatOwned:false,boatRented:false,marketSeed:Math.floor(Math.random()*0x100000000),marketAnnouncedDay:0,weather:{rain:0,cooldown:50},
-    farmXp:0,farmhand:null,planter:null,planterPlan:loadPlanterPlan(),renewals:[],
+    cropRules:CROP_RULES,farmXp:0,farmhand:null,planter:null,planterPlan:loadPlanterPlan(),renewals:[],workerBills:loadWorkerBills(),
     plots:Array.from({length:activeFarmBeds({upgrades}).at(-1).end}, emptyPlot), pond:[],
     farmedFish:Object.fromEntries(Object.keys(FISH_SPECIES).map(id=>[id,0])),coop:{ch:[],eggs:0,nextTag:1},
   };
@@ -120,7 +123,10 @@ function load(){
     state.upgrades=Object.fromEntries(FARM_SERVICES.map(({id})=>[id,saved.upgrades?.[id]===true]));
     state.farmXp=loadFarmXp(saved.farmXp,state.upgrades);
     state.guardDog=saved.guardDog===true;
-    state.plots=Array.from({length:activeFarmBeds(state).at(-1).end},(_,i)=>loadPlot(saved.plots[i]));
+    state.pets=loadPets(saved.pets);
+    state.garage=loadPersonalGarage(saved.garage);
+    state.services=loadTownServices(saved.services);
+    state.plots=Array.from({length:activeFarmBeds(state).at(-1).end},(_,i)=>loadPlot(saved.plots[i],saved.cropRules));
     state.boatOwned=saved.boatOwned===true;
     state.boatRented=saved.boatRented===true&&!state.boatOwned;
     state.marketSeed=Number.isInteger(saved.marketSeed)&&saved.marketSeed>=0&&saved.marketSeed<=0xffffffff?
@@ -130,6 +136,8 @@ function load(){
     state.planter=loadFarmhand(saved.planter,state.clock);
     state.planterPlan=loadPlanterPlan(saved.planterPlan);
     state.renewals=Array.isArray(saved.renewals)?[...new Set(saved.renewals.filter(key=>Object.hasOwn(WORKER_ROLES,key)))]:[];
+    state.cropRules=CROP_RULES;
+    state.workerBills=loadWorkerBills(saved.workerBills);
     state.duckReleaseDay=Number.isSafeInteger(saved.duckReleaseDay)&&saved.duckReleaseDay===gameDay(state.clock)?saved.duckReleaseDay:0;
     if (!Number.isSafeInteger(state.caLinh)||state.caLinh<0) state.caLinh=0;
     if (!Number.isSafeInteger(state.deliveries?.day)||!Array.isArray(state.deliveries.ids)) state.deliveries=defaults.deliveries;
@@ -263,9 +271,9 @@ addEventListener("keydown",e=>{const k=e.key.toLowerCase();
     return;
   }
   if(e.repeat&&(k==='escape'||(shopQuote||arcadeIsOpen())&&(k==='enter'||k===' '))){e.preventDefault();return}
-  if(MAP[k]&&started&&!paused&&!open){K[MAP[k]]=1;e.preventDefault()}
+  if(MAP[k]&&started&&!paused&&(!open||drivingExam?.mode==='practice')){K[MAP[k]]=1;e.preventDefault()}
   else if(k==="e"||k===" "||k==="enter"){if(!open&&started&&!paused&&(k==="e"||e.target.tagName!=="BUTTON")){if(!e.repeat)act();e.preventDefault()}}
-  else if(k==="escape"){if(gameExpanded()){e.preventDefault();toggleGameFullscreen()}else if(shopQuote)backToCatalog();else if(arcadeIsOpen()&&arcadeGame)chooseArcade(null);else if(open)closeShop();else if(started&&!paused)showMenu("pause");else if(started){paused=false;$("menu").hidden=true}}
+  else if(k==="escape"){if(gameExpanded()){e.preventDefault();toggleGameFullscreen()}else if(drivingExam)closeDrivingExam();else if(shopQuote)backToCatalog();else if(arcadeIsOpen()&&arcadeGame)chooseArcade(null);else if(open)closeShop();else if(started&&!paused)showMenu("pause");else if(started){paused=false;$("menu").hidden=true}}
   else if(k==="h"&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.target.closest?.('input,select,textarea,[contenteditable]')){
     e.preventDefault();toggleGameFullscreen();
   }
@@ -280,6 +288,12 @@ document.querySelectorAll(".pad button").forEach(b=>{const k=b.dataset.k;
   b.addEventListener("pointerdown",e=>{e.preventDefault();K[k]=1});
   ["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,()=>K[k]=0))});
 $("act").onclick=act;
+$('closeDrivingExam').onclick=closeDrivingExam;
+for(const button of $('practiceControls').querySelectorAll('button')){
+  const key=button.dataset.drive;
+  button.onpointerdown=event=>{event.preventDefault();button.setPointerCapture(event.pointerId);K[key]=1};
+  button.onlostpointercapture=button.onpointerup=button.onpointercancel=()=>{K[key]=0};
+}
 $("buyMountainDrink").onclick=buyMountainDrink;
 $("closeMountainShop").onclick=closeShop;
 $("closeDockFood").onclick=closeShop;
@@ -297,8 +311,12 @@ $("closeBoat").onclick=closeShop;
 $("changeBoatStop").onclick=openBoatCharter;
 $("returnBoat").onclick=returnBoat;
 $("closeRealty").onclick=leaveShop;
-for(const key of ['planterSeed','planter_empty','planter_animals','planter_fish'])$(key).onchange=updatePlanterPlan;
+for(const key of ['planter_empty','planter_animals','planter_fish'])$(key).onchange=updatePlanterPlan;
 $('showWorkerRenewal').onclick=()=>openWorkerRenewal(true);
+$('openPlantingOrder').onclick=()=>openPlantingOrder(true);
+$('confirmPlantingOrder').onclick=confirmPlantingOrder;
+$('closePlantingOrder').onclick=closeShop;
+$('payWorkerBill').onclick=settleWorkerBill;
 $('renewWorker').onclick=()=>answerWorkerRenewal(true);
 $('declineWorker').onclick=()=>answerWorkerRenewal(false);
 $("checkoutPay").onclick=payPurchase;
@@ -357,6 +375,7 @@ function blocked(x,y){
 }
 
 function target(){if(scene)return targetIn();
+  if(personalRide)return {k:'personalVehicle'};
   if(taxiTrip)return null;
   if(boating)return boatTarget();
   if(restingBench)return {k:'parkBench',s:restingBench};
@@ -408,10 +427,20 @@ function target(){if(scene)return targetIn();
   d = Math.hypot(P.x-ORCHARD.x, P.y-ORCHARD.y);
   if (d < 26 && d < bd) best = {k:'orchard',s:ORCHARD};
   for(let i=0;i<PARK_BENCHES.length;i++){
-    if(PARK_SEATED_VISITORS.some(visitor=>visitor.bench===i))continue;
+    if(parkIsActive()&&PARK_SEATED_VISITORS.some(visitor=>visitor.bench===i))continue;
     const bench=PARK_BENCHES[i],x=bench.x+bench.w/2,y=bench.y+bench.h+12;
     d=Math.hypot(P.x-x,P.y-y);
     if(d<38&&d<bd){bd=d;best={k:'parkBench',s:bench}}
+  }
+  for(const s of parkChatTargets()){
+    d=Math.hypot(P.x-s.x,P.y-s.y);
+    if(d<36&&d<bd){bd=d;best={k:'parkChat',s}}
+  }
+  if(S.guardDog||S.pets.female){
+    for(const s of petWorldPoses()){
+      d=Math.hypot(P.x-s.x,P.y-s.y);
+      if(d<43&&d<bd){bd=d;best={k:'petDog',s}}
+    }
   }
   return best||(!S.deliveryOrder&&!S.homeSale&&nearRideStop(pickup)?{k:'courierRide',s:pickup.drop}:null);
 }
@@ -427,13 +456,19 @@ function update(dt){
   }
   if(!open&&!riding&&!restingBench){
     let dx=(K.r?1:0)-(K.l?1:0),dy=(K.d?1:0)-(K.u?1:0);
-    if(isRentedBoat()){
+    if(personalRide)movePersonalVehicle(dt,traffic);
+    else if(isRentedBoat()){
       if((dx||dy)&&!boatTrip&&!fish&&t-lastBoatSteerHint>3){
         lastBoatSteerHint=t;
         say('Ghe thuê có bác lái đò chèo. Dùng "Đổi điểm ghe" hoặc "Về bến" ở thanh công cụ.');
       }
       updateBoatTrip(dt);
-    }else if(dx||dy){const n=Math.hypot(dx,dy),s=(boating?BOAT_SPEED:110)*dt/n;
+    }else if(dx||dy){
+      const n=Math.hypot(dx,dy);
+      const cart=pull?equippedFarmCart():null;
+      const cartPace=cart?cart.pace*(.65+.35*S.garage.owned[cart.id].condition/100):110;
+      const pace=boating?BOAT_SPEED:cartPace;
+      const s=pace*dt/n;
       const nx=P.x+dx*s,ny=P.y+dy*s;
       if(!blocked(nx,P.y)&&(boating?!boatHitsNpc(nx,P.y):!playerBlockedByVehicle(nx,P.y,traffic)))P.x=nx;
       if(!blocked(P.x,ny)&&(boating?!boatHitsNpc(P.x,ny):!playerBlockedByVehicle(P.x,ny,traffic)))P.y=ny;
@@ -448,14 +483,18 @@ function update(dt){
   if(pull){
     const dx=P.x-C.x,dy=P.y-C.y,dd=Math.hypot(dx,dy);
     if(dd>34){
+      const beforeX=C.x,beforeY=C.y;
       const m=(dd-34)/dd,nx=C.x+dx*m,ny=C.y+dy*m;
       if(!blockedOutside(nx,C.y))C.x=nx;
       if(!blockedOutside(C.x,ny))C.y=ny;
+      const cart=equippedFarmCart();
+      if(cart)wearPersonalVehicle(cart,Math.hypot(C.x-beforeX,C.y-beforeY));
       if(Math.hypot(P.x-C.x,P.y-C.y)>68){pull=false;say('Xe hàng vướng lối. Quay lại móc xe để kéo tiếp.')}
     }
   }
-  if(!riding&&!restingBench&&(blocked(P.x,P.y)||playerBlockedByVehicle(P.x,P.y,traffic)))unstick();
+  if(!riding&&!personalRide&&!restingBench&&(blocked(P.x,P.y)||playerBlockedByVehicle(P.x,P.y,traffic)))unstick();
   updateRideDispatch();updateTraffic(dt);updateBoatTraffic(dt);updateParkVisitors(dt);moveWithShipper();
+  updateDogWalk(dt);
   if(scene==='mountain'&&(K.r||K.l||K.d||K.u)){
     mountainStaminaTimer+=dt;
     if(mountainStaminaTimer>=.5){mountainStaminaTimer-=.5;S.en=Math.max(0,(S.en??100)-1.5)}
@@ -471,11 +510,14 @@ function update(dt){
 function act(){
   if(open||paused||!started||taxiTrip)return;
   const g=target();
+  if(g?.k==='personalVehicle')return parkPersonalVehicle();
   if(!g){
     if(isRentedBoat())return boatTrip?say('Bác lái đò đang chèo đưa bạn tới '+boatTrip.label.toLowerCase()+'.'):openBoatCharter();
     return say(boating?'Lái ghe đến phao ngư trường rồi thả câu.':'Đi tới ô đất, cửa hàng hoặc ao cá rồi bấm hành động.');
   }
   if(g.k==='parkBench')return toggleParkBench(g.s);
+  if(g.k==='parkChat')return openParkChat(g.s);
+  if(g.k==='petDog')return openPetPanel(g.s.dog);
   if(g.k==='lotusFrog')return catchLotusFrog(g.s);
   if(g.k==="shop"){curShop=g.s;enter('merchant');return talkMerchant()}
   if(g.k==="counter")return talkMerchant();
@@ -533,7 +575,7 @@ function act(){
     if(tool==='fert'&&p.w<=0)return say('Đất đang khô. Bấm F rồi E để tưới trước khi bón phân.');
     if(!cropSupplyCount(tool))return say('Bạn đã hết '+CROP_TOOLS[tool].name.toLowerCase()+'. Có thể mua ở tiệm hạt giống.');
     if(!spend(2)||!treatCrop(p,tool))return;
-    say(tool==='fert'?'Đã bón phân lần '+p.f+'/'+FERTILIZER_STAGES.length+'.':'Đã xịt thuốc. Cây có thể lớn tiếp.');
+    say(tool==='fert'?'Đã bón phân. Cây chỉ cần bón một lần.':'Đã xịt thuốc. Cây có thể lớn tiếp.');
     pop(CROP_TOOLS[tool].icon);tool='seed';
   }else if(p.w<=0){
     if(!spend(2))return;
@@ -574,7 +616,7 @@ function pondAct(pond){
     say('Đã thả '+FISH_SPECIES[id].name.toLowerCase()+' giống xuống ao.');
   }
   else if(f.some(x=>x.f<=0)){
-    if(S.items.feed>0){S.items.feed--;f.forEach(x=>x.f=FED);say("Đã cho cá ăn.")}
+    if(feedPond())say("Đã cho cá ăn.")
     else say("Hết thức ăn. Mua thêm ở cửa hàng.")}
   else return fishAct(pond);
   hud();save();
@@ -634,6 +676,7 @@ function catchLotusFrog(frog){
   hud();save();
 }
 function hintTxt(g){
+  if(g?.k==='personalVehicle')return '[E] Xuống xe ở gần lề · WASD để lái';
   if(taxiTrip){
     const yielding=taxiTrip.at>0&&taxiTrip.braking&&taxiTrip.speed<2;
     const rerouting=t-taxiTrip.reroutedAt<3;
@@ -648,6 +691,8 @@ function hintTxt(g){
     return boating?"G: chọn ngư trường · Về bến để trả ghe":scene==='mountain'?"Đi theo lối mòn; cáp treo ở các trạm sẽ đưa bạn xuống chân núi.":scene?"Đi xuống phía cửa rồi bấm E để ra ngoài":pull?"Đang kéo xe hàng · Q để thả xe":"";
   }
   if(g.k==='parkBench')return restingBench?'[E] Đứng dậy · di chuyển để rời ghế':'[E] Ngồi nghỉ trên ghế công viên';
+  if(g.k==='parkChat')return '[E] Trò chuyện với '+g.s.name;
+  if(g.k==='petDog')return '[E] Tương tác với '+g.s.dog.name;
   if(g.k==='lotusFrog')return S.items.frogNet?'[E] Dùng vợt bắt ếch':'Ếch đầm sen · Mua vợt ở quầy đồ câu';
   if(g.k==='exit')return scene==='mountain'?'[E] Xuống chân núi':'[E] Ra ngoài';
   if(g.k==='mountainGate')return '[E] Đi lên Núi Mây';
@@ -687,7 +732,7 @@ function hintTxt(g){
   if(needed==='fert'&&p.w<=0)return tool==='seed'?'[E] Tưới để bón phân':CROP_TOOLS[tool].key+': cất công cụ rồi bấm E để tưới';
   if(needed){
     const {key,action,name}=CROP_TOOLS[needed];
-    const care=needed==='fert'?action+' lần '+(p.f+1)+'/'+FERTILIZER_STAGES.length:action+' trừ sâu';
+    const care=needed==='fert'?action:action+' trừ sâu';
     if(!cropSupplyCount(needed))return 'Cần '+name.toLowerCase()+' · Mua ở tiệm hạt giống';
     return tool===needed?'[E] '+care:key+': '+care;
   }
@@ -957,13 +1002,21 @@ function closeShop(){
   open=false;townPanel=null;shopQuote=null;homeUse=null;talkingNeighbor=null;livestockPen=null;rideQuote=null;boatCharterMode=false;
   resetArcadeView();
   renewalWorker=null;
-  for(const id of ['shop','ck','wh','home','delivery','ride','neighbor','town','pump','mountainShop','dockFoodShop','seafoodShop','tackle','boatRental','realty','checkout','arcade','livestock','workerRenewal'])$(id).hidden=true;
+  drivingExam=null;
+  for(const id of ['shop','ck','wh','home','delivery','ride','neighbor','town','pump','mountainShop','dockFoodShop','seafoodShop','tackle','boatRental','realty','checkout','arcade','livestock','workerRenewal','plantingOrder','petPanel','parkChat','drivingExam'])$(id).hidden=true;
   renderLivestockSales();
   clearMovement();hud();save();
 }
+$('playWithDog').onclick=playWithDog;
+$('takeDogWalk').onclick=toggleDogWalk;
+$('closePetPanel').onclick=closeShop;
+$('closeParkChat').onclick=closeShop;
 $("closeShop").onclick=leaveShop;
 $('seedPacks').onchange=()=>{if(open&&!paused&&!$('shop').hidden&&curShop.k==='seed')renderShop()};
-$("closeTown").onclick=closeShop;
+$("closeTown").onclick=()=>scene==='merchant'?leaveShop():closeShop();
+$('bankAmount').oninput=refreshBank;
+$('bankDeposit').onclick=()=>transferBankMoney(true);
+$('bankWithdraw').onclick=()=>transferBankMoney(false);
 $("closePump").onclick=closeShop;
 $("sellAll").onclick=()=>{if($("shop").hidden||!cartNear(curShop))return;let s=0;sells().forEach(r=>{s+=r.pr*r.n;r.all()});S.money+=s;sfx('coin');say("Bán tất cả được "+s+"đ.");renderShop();hud();save()};
 function showRestartConfirm(){
@@ -1042,6 +1095,13 @@ function consumeFarmSupply(bag,key,storeKey){
 function sowPlot(plot,id,includeStored=false){
   if(!consumeFarmSupply(S.seeds,id,includeStored?'s'+id:null))return false;
   Object.assign(plot,emptyPlot(),{s:3,c:id});gainFarmXp(1);
+  return true;
+}
+
+function feedPond(includeStored=false){
+  if(!S.pond.some(fish=>fish.p<FRY.time&&fish.f<=0))return false;
+  if(!consumeFarmSupply(S.items,'feed',includeStored?'feed':null))return false;
+  for(const fish of S.pond)fish.f=FED;
   return true;
 }
 
@@ -1172,7 +1232,12 @@ function frame(now){
     const order=activeShipment(),wasDelivering=order&&deliveryRemaining(order)>0;
     const report=advanceFarmTime(dt,true);
     update(dt);
-    if(report){say(report);save()}
+    updateDrivingPractice(dt);
+    if(report){
+      say(report);
+      if(atService('police'))renderTown();
+      save();
+    }
     if(wasDelivering&&deliveryRemaining(order)<=0){
       sfx('bell');if(!report)say('Shipper gọi bạn ra trước cổng '+(S.homeSale?'giao':'nhận')+' hàng.');
     }
@@ -1184,9 +1249,10 @@ function frame(now){
   if(!$("dockFoodShop").hidden&&Math.round(S.en??100)!==dockFoodEnergyStamp)renderDockFoodShop();
   if(!$("tackle").hidden)refreshFishConditions();
   if(!$("home").hidden)refreshHomeInfo();
+  if(!$('petPanel').hidden&&$('playWithDog').disabled&&t-S.pets.lastPlayAt>=12)renderPetPanel();
   if(!$('livestock').hidden)renderLivestockPen();
   refreshFarmhandOffer();
-  if(!confirmingRestart)openWorkerRenewal();
+  if(!confirmingRestart&&!personalRide){openWorkerRenewal();openPlantingOrder();}
   if(neighborIsOpen())refreshNeighborTrade();
   renderFishingHud();
   refreshTownTime();
@@ -1212,10 +1278,11 @@ function startGame(nw){
   initAudio();
   closeShop();clearMovement();
   scene=null;
+  dogWalk=null;dogAtPlay=null;parkConversation=null;personalRide=null;drivingExam=null;
   if(nw)S=fresh();
   t=S.clock;
   rain=S.weather.rain;rainCd=S.weather.cooldown;
-  pumpPulseUntil=0;farmhandTask=null;planterTask=null;renewalSeen.clear();watchEvent=null;deliveryDeparture=null;deliveryRoadActor=null;
+  pumpPulseUntil=0;farmhandTask=null;planterTask=null;renewalSeen.clear();plantingPromptDay=0;watchEvent=null;deliveryDeparture=null;deliveryRoadActor=null;
   restingBench=null;lastBenchRest=-Infinity;
   deliveryDraft.length=0;homeSaleDraft.clear();rideFleetReset();clearTrafficControl();pull=false;
   [P.x,P.y,C.x,C.y]=S.pp||[8*T,7.6*T,CART_HOME.x,CART_HOME.y];

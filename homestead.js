@@ -40,14 +40,15 @@ let gateSwing=0;
 
 function gateWantsOpen(){
   const {x,y,h}=FARM_GATE_SPAN;
-  const passing=(actor,heading)=>{
+  const passing=(actor,heading,reach=0)=>{
     const across=actor.x-x;
     return actor.y>=y-9&&actor.y<=y+h+9&&
-      (Math.abs(across)<14||Math.abs(across)<52&&across*heading<0);
+      (Math.abs(across)<14+reach||Math.abs(across)<52+reach&&across*heading<0);
   };
   const playerHeading=open?0:Number(Boolean(K.r))-Number(Boolean(K.l));
   const raid=watchEvent&&t-watchEvent.start>=0&&t-watchEvent.start<5.6;
-  return (!scene&&!boating&&!taxiTrip&&passing(P,playerHeading))||passing(C,pull?P.x-C.x:0)||raid;
+  const vehicleReach=personalRide?personalRide.spec.length:0;
+  return (!scene&&!boating&&!taxiTrip&&passing(P,playerHeading,vehicleReach))||passing(C,pull?P.x-C.x:0)||raid;
 }
 
 function updateFarmGate(dt){
@@ -74,6 +75,7 @@ function refreshHomeInfo(){
   if($('homeInfo').textContent!==info)$('homeInfo').textContent=info;
   const note=meal?(eaten?'Bạn đã ăn phần cơm hôm nay.':energy>=100?'Bạn đang đầy thể lực.':'Có một phần cơm nhà mỗi ngày.'):
     !night?'Bạn có thể nghỉ một lát. Đến tối mới ngủ được đến sáng.':
+    gardenGuardActive()?'Bảo vệ đang tuần tra vườn.':
     S.guardDog?'Chó giữ nhà sẽ trông vườn trong lúc bạn ngủ.':'Rau củ chín có thể bị trộm trong lúc bạn ngủ.';
   if($('homeNote').textContent!==note)$('homeNote').textContent=note;
   $('eatHome').disabled=eaten||energy>=100;

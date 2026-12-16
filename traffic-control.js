@@ -1,18 +1,21 @@
-const JUNCTION_STOP_RANGE=18,JUNCTION_GRIDLOCK_TIME=6,JUNCTION_OFFICER_TRAVEL=1.1,ROAD_GRIDLOCK_TIME=30;
+const JUNCTION_STOP_RANGE=18,JUNCTION_GRIDLOCK_TIME=6,JUNCTION_OFFICER_TRAVEL=1.1,ROAD_GRIDLOCK_TIME=15;
 const ROAD_OFFICERS=[];
 const trafficAxis=actor=>Math.abs(actor.dx)>=Math.abs(actor.dy)?'x':'y';
 
 function clearTrafficControl(){
   for(const zone of TRAFFIC_ZONES){
-    zone.owner=null;zone.reservation=null;zone.ownerIdle=0;zone.congestion=0;zone.officer=null;
+    zone.owner=null;zone.reservation=null;zone.ownerIdle=0;zone.congestion=0;zone.officer=null;zone.parallel=[];
   }
   ROAD_OFFICERS.length=0;
-  for(const actor of [...VEHICLES,...PEDS]){actor.trafficWait=null;actor.jamTime=0;actor.officerGuided=0;actor.officerYield=0}
+  for(const actor of [...VEHICLES,...PEDS]){
+    actor.trafficWait=null;actor.jamTime=0;
+  }
 }
 
 function junctionExitClear(actor,span,obstacles){
   const extra=actor.ped?5:actor.spec.length/2;
   const from=Math.max(actor.at,span.entry),end=Math.min(actor.route.length,span.exit+extra);
+  if(!Number.isFinite(from)||!Number.isFinite(end)||from>end)return false;
   const stop=trafficActorPoint(actor,end);
   const nearby=obstacles.filter(other=>other&&other!==actor&&(actor!==taxiTrip||other!==P)&&
     Math.abs(other.x-stop.x)<6*T&&Math.abs(other.y-stop.y)<6*T);
@@ -38,6 +41,31 @@ function officerOnDuty(zone){
   return zone.officer?.age>=JUNCTION_OFFICER_TRAVEL&&!zone.officer.leaving;
 }
 
+function straightCrossing(actor,span){
+  if(actor.ped||actor.overtake)return null;
+  const leg=actor.route.legs.find(part=>part.end>actor.at);
+  if(!leg||leg.end<span.exit||Math.abs(leg.dx)+Math.abs(leg.dy)!==1)return null;
+  return leg.dx?'x':'y';
+}
+
+function zonePathsConflict(a,spanA,b,spanB){
+  if(a.ped||b.ped)return true;
+  const axisA=straightCrossing(a,spanA),axisB=straightCrossing(b,spanB);
+  if(axisA&&axisA===axisB)return false;
+  const fromA=Math.max(a.at,spanA.entry),endA=Math.min(a.route.length,spanA.exit+(a.spec?.length||10)/2);
+  const fromB=Math.max(b.at,spanB.entry),endB=Math.min(b.route.length,spanB.exit+(b.spec?.length||10)/2);
+  for(let atA=fromA;;atA=Math.min(endA,atA+12)){
+    const ptA=trafficActorPoint(a,atA);
+    for(let atB=fromB;;atB=Math.min(endB,atB+12)){
+      const ptB=trafficActorPoint(b,atB);
+      if(trafficOverlaps(ptA,a.spec,ptB))return true;
+      if(atB>=endB)break;
+    }
+    if(atA>=endA)break;
+  }
+  return false;
+}
+
 function updateTrafficControl(actors,obstacles,dt){
   const approaching=new Map(TRAFFIC_ZONES.map(zone=>[zone,[]])),queues=new Map();
   for(const actor of actors){
@@ -52,26 +80,45 @@ function updateTrafficControl(actors,obstacles,dt){
     approaching.get(span.zone).push({actor,span,seconds:actor.trafficWait.seconds});
   }
   for(const zone of TRAFFIC_ZONES){
-    const waiting=approaching.get(zone),owner=zone.owner;
+    const waiting=approaching.get(zone);
+    zone.parallel=(zone.parallel||[]).filter(entry=>actors.includes(entry.actor)&&nextTrafficZone(entry.actor)===entry.span);
+    let owner=zone.owner;
     const crossing=owner&&actors.includes(owner)&&nextTrafficZone(owner)===zone.reservation;
     zone.ownerIdle=crossing&&owner.speed<2?(zone.ownerIdle||0)+dt:0;
-    const heldApproach=crossing&&owner.at<zone.reservation.entry+.5&&zone.ownerIdle>=1.4;
+    const heldApproach=crossing&&zone.ownerIdle>=(officerOnDuty(zone)?1:1.8);
     if(!crossing||heldApproach){zone.owner=null;zone.reservation=null}
+    if(!zone.owner&&zone.parallel.length){
+      const next=zone.parallel.shift();
+      owner=zone.owner=next.actor;zone.reservation=next.span;zone.ownerIdle=0;
+    }
     const queuedCars=queues.get(zone)||0;
     const clearing=zone.owner&&zone.owner.speed>=4;
-    const stalled=!clearing&&(queuedCars>=2||queuedCars>0&&(zone.ownerIdle||0)>=2);
+    const stalled=!clearing&&(queuedCars>=2||waiting.some(entry=>!entry.actor.ped&&entry.seconds>=6));
     junctionOfficer(zone,dt,queuedCars>0||Boolean(zone.owner&&zone.owner.speed<2),stalled);
-    if(zone.owner)continue;
+    if(zone.owner){
+      const axis=straightCrossing(owner,zone.reservation);
+      for(const entry of waiting){
+        const {actor,span}=entry;
+        if(actor===owner||actor.ped||zone.parallel.some(other=>other.actor===actor))continue;
+        if(axis&&waiting.some(other=>other.seconds>entry.seconds+1&&crossingSignalAllows(zone,other.actor)&&straightCrossing(other.actor,other.span)!==axis))continue;
+        if(crossingSignalAllows(zone,actor)&&!zonePathsConflict(owner,zone.reservation,actor,span)&&
+          (straightCrossing(actor,span)===axis||junctionExitClear(actor,span,obstacles))){
+          zone.parallel.push(entry);
+        }
+      }
+      continue;
+    }
     // A vehicle already inside must clear the junction before any new approach enters.
     const inCrossing=waiting.filter(({actor,span})=>actor.at>span.entry+.5);
     const candidates=inCrossing.length?inCrossing:waiting;
-    candidates.sort((a,b)=>b.seconds-a.seconds||Number(b.actor.ped)-Number(a.actor.ped));
+    if(inCrossing.length)candidates.sort((a,b)=>(b.actor.at-b.span.entry)-(a.actor.at-a.span.entry));
+    else candidates.sort((a,b)=>b.seconds-a.seconds||Number(b.actor.ped)-Number(a.actor.ped));
     const selected=candidates.find(({actor,span})=>{
-      if(inCrossing.length)return junctionExitClear(actor,span,obstacles)||inCrossing.length===1;
+      if(inCrossing.length)return junctionExitClear(actor,span,obstacles)||trafficClearDistance(actor,obstacles)>2;
       if(heldApproach&&actor===owner)return false;
       const crossingTime=crossingSignalAllows(zone,actor);
       return crossingTime&&junctionExitClear(actor,span,obstacles);
-    });
+    })||(inCrossing.length?inCrossing[0]:null);
     if(selected){
       zone.owner=selected.actor;zone.reservation=selected.span;zone.ownerIdle=0;
     }
@@ -96,7 +143,7 @@ function updateRoadGridlock(actors,dt){
       const altX=actor.x+(horizontal?0:24),altY=actor.y+(horizontal?24:0);
       if(!blockedOutside(altX,altY)){ox=altX;oy=altY}
     }
-    ROAD_OFFICERS.push({x:ox,y:oy,age:0,quiet:0,leaving:false,axis:trafficAxis(actor),priorityActor:actor});
+    ROAD_OFFICERS.push({x:ox,y:oy,age:0,quiet:0,leaving:false,axis:trafficAxis(actor)});
     if(typeof sfx==='function')sfx('bell');
     if(typeof say==='function'&&typeof scene!=='undefined'&&!scene&&!open){
       say('👮 Cảnh sát giao thông đang điều tiết đoạn đường bị kẹt!');
@@ -108,24 +155,9 @@ function updateRoadGridlock(actors,dt){
     const nearby=actors.filter(a=>a&&a.route&&Math.hypot(a.x-off.x,a.y-off.y)<135);
     const nearbyVehicles=nearby.filter(a=>!a.ped&&!a.parked);
     if(off.age>=JUNCTION_OFFICER_TRAVEL&&!off.leaving){
-      if(!off.priorityActor||!nearbyVehicles.includes(off.priorityActor)||off.priorityActor.at>=off.priorityActor.route.length){
-        off.priorityActor=nearbyVehicles.slice().sort((a,b)=>(b.jamTime||0)-(a.jamTime||0))[0]||null;
-      }
-      if(off.priorityActor){
-        off.priorityActor.officerGuided=t+.6;
-        off.axis=trafficAxis(off.priorityActor);
-        for(const other of nearby){
-          if(other===off.priorityActor)continue;
-          if(other.ped){
-            other.idle=0;
-            other.officerYield=t+.8;
-          }else{
-            const dx=other.x-off.priorityActor.x,dy=other.y-off.priorityActor.y;
-            const ahead=dx*off.priorityActor.dx+dy*off.priorityActor.dy;
-            const lat=Math.abs(dx*off.priorityActor.dy-dy*off.priorityActor.dx);
-            if(ahead>-24&&ahead<95&&lat<26)other.officerYield=t+.8;
-          }
-        }
+      const zones=TRAFFIC_ZONES.filter(zone=>Math.hypot(zone.x+zone.w/2-off.x,zone.y+zone.h/2-off.y)<150);
+      for(const zone of zones){
+        if(!zone.officer)zone.officer={age:JUNCTION_OFFICER_TRAVEL,quiet:0,leaving:false};
       }
     }
     const stillJammed=nearbyVehicles.some(a=>a.speed<5&&(a.jamTime||0)>2);
@@ -150,7 +182,7 @@ function crossingSignalAllows(zone,actor){
 
 function reservationGap(actor){
   const span=nextTrafficZone(actor);
-  if(!span||span.zone.owner===actor)return Infinity;
+  if(!span||span.zone.owner===actor||span.zone.parallel?.some(entry=>entry.actor===actor))return Infinity;
   return Math.max(0,span.entry-actor.at);
 }
 

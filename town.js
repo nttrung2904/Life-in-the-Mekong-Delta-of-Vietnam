@@ -85,6 +85,10 @@ function refreshTownTime(){
 
 function openTown(panel){
   open=true;clearMovement();
+  if(panel==='bank'){
+    $('bankReceipt').textContent='';
+    $('bankAmount').value='';
+  }
   townPanel=panel;
   $('town').hidden=false;
   renderTown();
@@ -95,6 +99,16 @@ function renderTown(){
   townPanelStamp=day+':'+marketOpen;
   list.replaceChildren();
   $('marketSellAll').hidden=true;
+  $('bankControls').hidden=townPanel!=='bank';
+  if(TOWN_SERVICES.some(shop=>shop.k===townPanel)){
+    $('townTitle').textContent=curShop.n;
+    $('townInfo').textContent=MERCHANTS[townPanel].greeting;
+    if(townPanel==='police')return renderPolice(list);
+    if(townPanel==='fashion')return renderWardrobe(list);
+    if(townPanel==='motors')return renderMotorShop(list);
+    if(townPanel==='drivingSchool')return renderDrivingSchool(list);
+    return refreshBank();
+  }
   if(townPanel==='post'){
     const nearby=cartNear(POST);
     $('townTitle').textContent='Đơn hàng bưu điện';

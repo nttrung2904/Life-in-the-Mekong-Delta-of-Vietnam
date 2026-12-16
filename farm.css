@@ -228,3 +228,10 @@ html.game-expanded{padding:0;overflow:hidden}
 .arcade-loto-row .blank{opacity:.55}
 .arcade-loto-row .hit{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
 @media (max-width:480px){.arcade-menu{grid-template-columns:repeat(2,minmax(0,1fr))}.arcade-card{min-width:29px;font-size:.94rem}}
+.driving-box{width:min(94vw,610px)}
+#practiceCanvas{display:block;width:100%;height:auto;border-radius:10px;background:#759271}
+#practiceCanvas[hidden],#practiceControls[hidden]{display:none}
+#practiceControls{justify-content:center;touch-action:none;margin:12px auto}
+#practiceControls button{min-width:42px}
+#drivingAnswers button{display:block;width:100%;margin:6px 0;text-align:left}
+.motor-selector{width:100%;min-height:38px;margin:6px 0;padding:6px 9px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;font:inherit}
